@@ -131,7 +131,40 @@ def menu():
     save(im, "03-menu.jpg")
 
 
+def three_way():
+    """1.2.0: the same vault room three ways (the user's shots, 2026-11-29, 2000x1248): everything off, the light
+    alone, and the area light. The area shot has the menu open at its left, so all three are cut to the room right of it."""
+    box = (800, 205, 1570, 1135)
+    names = [("11-all-off", "Off", "a vault at noon, no torch"), ("12-light-only", "Light", "a Wax Torch's glow, hands free"),
+             ("10-menu-area", "Area light", "the whole room, on by default")]
+    cw, ch = box[2] - box[0], box[3] - box[1]
+    gap = 6
+    im = Image.new("RGBA", (cw * 3 + gap * 2, ch), GOLD + (255,))
+    for i, (name, title, sub) in enumerate(names):
+        cell = load(name, box)
+        callout(cell, 24, ch - 130, title, sub, size=36)
+        im.paste(cell, (i * (cw + gap), 0))
+    wordmark(im)
+    frame(im)
+    save(im, "01-before-after.jpg")
+
+
+def menu120():
+    """1.2.0's menu over the lit room (the user's shot). Rows in this crop: Light 136, Dusk to dawn 200, Area light 265,
+    Brightness 328, Range 392, Height 457, Color 516; the panel's right edge at x 715."""
+    im = load("10-menu-area", (40, 220, 1570, 1130))
+    wordmark(im, x=im.width - 400, y=im.height - 160)
+    callout(im, 790, 30, "Shift + F8 opens the menu", "F8 turns the light on or off; both can be rebound", size=36)
+    callout(im, 790, 150, "Dusk to dawn", "on at dusk, off once it's light again", target=(728, 200), size=34)
+    callout(im, 790, 265, "Area light", "lights the whole room around you", target=(728, 268), size=34)
+    callout(im, 790, 380, "Height", "up to 10 m: a big room lights more evenly", target=(728, 457), size=34)
+    callout(im, 790, 495, "Nine colors", "more with Color= in radiance.ini", target=(728, 516), size=34)
+    callout(im, 790, 610, "Mouse or controller", "Esc or Close when done", size=34)
+    frame(im)
+    save(im, "03-menu.jpg")
+
+
 if __name__ == "__main__":
-    before_after()
+    three_way()
     colours()
-    menu()
+    menu120()
