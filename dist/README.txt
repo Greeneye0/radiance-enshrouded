@@ -82,7 +82,7 @@ Changes
     ground all around, the way the map's 3D view lights a room. It follows Brightness (from a
     glow at 10% to fully lit at 300%) and Range, up to 60 m.
   - Dusk to dawn: the light can turn on by itself at dusk and off once it is light again,
-    shortly after dawn, by the world's own clock. Off by default.
+    shortly after dawn, by the world's own clock. Off by default. Requested by elliotzero.
   - Height slider in the menu: how high above you the light floats, up to 10 m.
   - The menu's switches show their arrow on the side you can switch to, as the game's do.
   - Comes with Greeneye Loader 1.2.4, which can also run on Linux (Steam Deck, Proton) as

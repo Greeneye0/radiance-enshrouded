@@ -1,5 +1,5 @@
 Area light, on by default: 25 more lights in a grid around you light a whole room or the ground all around, the way the map's 3D view lights a room. It follows Brightness (from a glow at 10% to fully lit at 300%) and Range, up to 60 m.
-Dusk to dawn: the light can turn on by itself at dusk and off once it is light again, shortly after dawn, by the world's own clock. Off by default.
+Dusk to dawn: the light can turn on by itself at dusk and off once it is light again, shortly after dawn, by the world's own clock. Off by default. Requested by elliotzero.
 Height slider in the menu: how high above you the light floats, up to 10 m.
 The menu's switches show their arrow on the side you can switch to, as the game's do.
 Comes with Greeneye Loader 1.2.4, which can also run on Linux (Steam Deck, Proton) as dinput8.dll: see greeneye\linux\LINUX.txt. Nothing changes on Windows.
