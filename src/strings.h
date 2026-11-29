@@ -15,7 +15,7 @@ inline constexpr const char* kCodes[] = {"en", "fr", "it", "de", "es", "ja", "ko
 enum Id {
     Light, On, Off, Brightness, Range, Colour, Red, Green, Blue, Flicker, Shadows,
     Torch, Candle, WarmWhite, White, Moonlight, IceBlue, Emerald, Violet, Crimson, Custom,
-    Select, Change, Close,
+    Select, Change, Close, Height, Area, Dusk,
     IdCount
 };
 
@@ -23,63 +23,63 @@ inline constexpr const char* kTexts[size_t(Lang::count)][IdCount] = {
     // en
     {"Light", "On", "Off", "Brightness", "Range", "Color", "Red", "Green", "Blue", "Flicker", "Shadows",
      "Torch", "Candle", "Warm White", "White", "Moonlight", "Ice Blue", "Emerald", "Violet", "Crimson", "Custom",
-     "Select", "Change", "Close"},
+     "Select", "Change", "Close", "Height", "Area light", "Dusk to dawn"},
     // fr
     {"Lumière", "Activé", "Désactivé", "Luminosité", "Portée", "Couleur", "Rouge", "Vert", "Bleu", "Scintillement", "Ombres",
      "Torche", "Bougie", "Blanc chaud", "Blanc", "Clair de lune", "Bleu glacier", "Émeraude", "Violet", "Cramoisi", "Personnalisé",
-     "Sélectionner", "Modifier", "Fermer"},
+     "Sélectionner", "Modifier", "Fermer", "Hauteur", "Éclairage de zone", "Du crépuscule à l'aube"},
     // it
     {"Luce", "Attivo", "Disattivo", "Luminosità", "Portata", "Colore", "Rosso", "Verde", "Blu", "Tremolio", "Ombre",
      "Torcia", "Candela", "Bianco caldo", "Bianco", "Chiaro di luna", "Azzurro ghiaccio", "Smeraldo", "Viola", "Cremisi", "Personalizzato",
-     "Seleziona", "Modifica", "Chiudi"},
+     "Seleziona", "Modifica", "Chiudi", "Altezza", "Luce d'area", "Dal tramonto all'alba"},
     // de
     {"Licht", "An", "Aus", "Helligkeit", "Reichweite", "Farbe", "Rot", "Grün", "Blau", "Flackern", "Schatten",
      "Fackel", "Kerze", "Warmweiß", "Weiß", "Mondlicht", "Eisblau", "Smaragd", "Violett", "Karmesin", "Benutzerdefiniert",
-     "Auswählen", "Ändern", "Schließen"},
+     "Auswählen", "Ändern", "Schließen", "Höhe", "Flächenlicht", "Abends an, morgens aus"},
     // es
     {"Luz", "Activado", "Desactivado", "Brillo", "Alcance", "Color", "Rojo", "Verde", "Azul", "Parpadeo", "Sombras",
      "Antorcha", "Vela", "Blanco cálido", "Blanco", "Luz de luna", "Azul hielo", "Esmeralda", "Violeta", "Carmesí", "Personalizado",
-     "Seleccionar", "Cambiar", "Cerrar"},
+     "Seleccionar", "Cambiar", "Cerrar", "Altura", "Luz de área", "Del anochecer al amanecer"},
     // ja
     {"ライト", "オン", "オフ", "明るさ", "範囲", "色", "赤", "緑", "青", "ちらつき", "影",
      "たいまつ", "ろうそく", "電球色", "白", "月光", "アイスブルー", "エメラルド", "紫", "深紅", "カスタム",
-     "選択", "変更", "閉じる"},
+     "選択", "変更", "閉じる", "高さ", "範囲照明", "夕暮れから夜明けまで"},
     // ko
     {"조명", "켜짐", "꺼짐", "밝기", "범위", "색상", "빨강", "초록", "파랑", "깜빡임", "그림자",
      "횃불", "양초", "따뜻한 흰색", "흰색", "달빛", "얼음빛", "에메랄드", "보라", "진홍", "사용자 지정",
-     "선택", "변경", "닫기"},
+     "선택", "변경", "닫기", "높이", "주변 조명", "해질녘부터 새벽까지"},
     // pl
     {"Światło", "Wł.", "Wył.", "Jasność", "Zasięg", "Kolor", "Czerwony", "Zielony", "Niebieski", "Migotanie", "Cienie",
      "Pochodnia", "Świeca", "Ciepła biel", "Biały", "Światło księżyca", "Lodowy błękit", "Szmaragd", "Fiolet", "Karmazyn", "Własny",
-     "Wybierz", "Zmień", "Zamknij"},
+     "Wybierz", "Zmień", "Zamknij", "Wysokość", "Oświetlenie obszaru", "Od zmierzchu do świtu"},
     // pt (Brazil)
     {"Luz", "Ativado", "Desativado", "Brilho", "Alcance", "Cor", "Vermelho", "Verde", "Azul", "Tremulação", "Sombras",
      "Tocha", "Vela", "Branco quente", "Branco", "Luar", "Azul gelo", "Esmeralda", "Violeta", "Carmesim", "Personalizado",
-     "Selecionar", "Alterar", "Fechar"},
+     "Selecionar", "Alterar", "Fechar", "Altura", "Luz de área", "Do anoitecer ao amanhecer"},
     // ru
     {"Свет", "Вкл.", "Выкл.", "Яркость", "Дальность", "Цвет", "Красный", "Зелёный", "Синий", "Мерцание", "Тени",
      "Факел", "Свеча", "Тёплый белый", "Белый", "Лунный свет", "Ледяной", "Изумруд", "Фиолетовый", "Багровый", "Свой",
-     "Выбрать", "Изменить", "Закрыть"},
+     "Выбрать", "Изменить", "Закрыть", "Высота", "Освещение вокруг", "От заката до рассвета"},
     // zh-hans
     {"光源", "开", "关", "亮度", "范围", "颜色", "红", "绿", "蓝", "闪烁", "阴影",
      "火把", "蜡烛", "暖白", "白", "月光", "冰蓝", "翡翠绿", "紫", "深红", "自定义",
-     "选择", "更改", "关闭"},
+     "选择", "更改", "关闭", "高度", "区域照明", "黄昏至黎明"},
     // zh-hant
     {"光源", "開", "關", "亮度", "範圍", "顏色", "紅", "綠", "藍", "閃爍", "陰影",
      "火把", "蠟燭", "暖白", "白", "月光", "冰藍", "翡翠綠", "紫", "深紅", "自訂",
-     "選擇", "更改", "關閉"},
+     "選擇", "更改", "關閉", "高度", "區域照明", "黃昏至黎明"},
     // tr
     {"Işık", "Açık", "Kapalı", "Parlaklık", "Menzil", "Renk", "Kırmızı", "Yeşil", "Mavi", "Titreme", "Gölgeler",
      "Meşale", "Mum", "Sıcak beyaz", "Beyaz", "Ay ışığı", "Buz mavisi", "Zümrüt", "Mor", "Kızıl", "Özel",
-     "Seç", "Değiştir", "Kapat"},
+     "Seç", "Değiştir", "Kapat", "Yükseklik", "Alan ışığı", "Akşamdan şafağa"},
     // uk
     {"Світло", "Увімк.", "Вимк.", "Яскравість", "Дальність", "Колір", "Червоний", "Зелений", "Синій", "Мерехтіння", "Тіні",
      "Смолоскип", "Свічка", "Теплий білий", "Білий", "Місячне світло", "Крижаний", "Смарагд", "Фіолетовий", "Багряний", "Власний",
-     "Вибрати", "Змінити", "Закрити"},
+     "Вибрати", "Змінити", "Закрити", "Висота", "Освітлення довкола", "Від заходу до світанку"},
     // th
     {"แสง", "เปิด", "ปิด", "ความสว่าง", "ระยะ", "สี", "แดง", "เขียว", "น้ำเงิน", "การกะพริบ", "เงา",
      "คบเพลิง", "เทียน", "ขาวนวล", "ขาว", "แสงจันทร์", "ฟ้าน้ำแข็ง", "มรกต", "ม่วง", "แดงเข้ม", "กำหนดเอง",
-     "เลือก", "เปลี่ยน", "ปิด"},
+     "เลือก", "เปลี่ยน", "ปิด", "ความสูง", "แสงทั่วบริเวณ", "พลบค่ำถึงรุ่งเช้า"},
 };
 
 inline const char* Get(Lang lang, Id id) {

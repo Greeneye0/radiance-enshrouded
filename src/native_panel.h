@@ -74,8 +74,8 @@ uint8_t* HintCount() {
     return Peek(ui, kHintList + kHintCount, count) && count <= 16 ? ui + kHintList + kHintCount : nullptr;
 }
 
-alignas(16) uint8_t lightRow[0xd00], colourRow[0xd00];
-alignas(16) uint8_t brightnessRow[0x100], rangeRow[0x100];
+alignas(16) uint8_t lightRow[0xd00], areaRow[0xd00], duskRow[0xd00], colourRow[0xd00];
+alignas(16) uint8_t brightnessRow[0x100], rangeRow[0x100], heightRow[0x100];
 
 uint64_t Colour(uint32_t rgba, float brightness = 1.0f) {
     struct {
@@ -147,7 +147,7 @@ void SetText(uint8_t* where, const std::string& value) {
     const Text t = MakeText(value.c_str());
     memcpy(where, &t, sizeof(t));
 }
-// An option row with two choices (a bool row): the shown one at value 0, the other at 1.
+// An option row with two choices (a bool row): first at value 0, second at 1.
 void OptionRow(uint8_t* desc, const std::string& label, const std::string& first, const std::string& second) {
     memset(desc, 0, 0xd00);
     *reinterpret_cast<uint32_t*>(desc + 0) = 0;
@@ -204,7 +204,7 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
     }
     Styled(x + 32, y + 28, kWidth - 64, 40, "RADIANCE", bundle, at.heading, Centre);
 
-    static constexpr text::Id kNames[RowCount] = {text::Light, text::Brightness, text::Range, text::Colour};
+    static constexpr text::Id kNames[RowCount] = {text::Light, text::Dusk, text::Area, text::Brightness, text::Range, text::Height, text::Colour};
     const int preset = PresetOf(s);
     if (!pointer.down) dragging = -1;
     uint8_t* hints = HintCount();
@@ -217,12 +217,15 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
         if ((padShown && i == row) || hover || dragging == i)
             Picture(rowX, top, kRowW, kRow, bundle, at.gradient, UiColour(bundle, at.highlightColour, padShown && i == row ? 0.9f : 0.6f));
         const bool clickValue = pointer.pressed && pointer.In(rowX + kRowW * 0.47f, top, kRowW * 0.53f, kRow);
-        if (i == RowLight) {
-            OptionRow(lightRow, words[kNames[i]], words[s.enabled ? text::On : text::Off], words[s.enabled ? text::Off : text::On]);
-            if (clickValue) s.enabled = !s.enabled;
-            uint8_t value = 0;
+        if (i == RowLight || i == RowArea || i == RowDusk) {
+            bool& on = i == RowLight ? s.enabled : i == RowArea ? s.area : s.dusk;
+            uint8_t* desc = i == RowLight ? lightRow : i == RowArea ? areaRow : duskRow;
+            // the game's own order, Off then On, with the one in use chosen: its arrow then points at the other (Off ›, ‹ On)
+            OptionRow(desc, words[kNames[i]], words[text::Off], words[text::On]);
+            if (clickValue) on = !on;
+            uint8_t value = on ? 1 : 0;
             Box box(rowX, top, kRowW, kRow);
-            option(lightRow, &value);
+            option(desc, &value);
         } else if (i == RowColour) {
             // the game's row background and name, and the colours to pick from in it; the one in use outlined
             Slice(rowX, top, kRowW, kRow, bundle, at.rowBackground, UiColour(bundle, at.rowColour));
@@ -239,16 +242,15 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
                 if (over && pointer.pressed) s.red = kPresets[c].r, s.green = kPresets[c].g, s.blue = kPresets[c].b;
             }
         } else {
-            const bool brightness = i == RowBrightness;
-            const float low = brightness ? kMinBrightness : kMinRange, high = brightness ? kMaxBrightness : kMaxRange;
-            float& value = brightness ? s.intensity : s.radius;
+            const SliderSpec spec = SliderOf(s, i);
+            const float low = spec.low, high = spec.high;
+            float& value = *spec.value;
             const float left = rowX + kRowW * (1.0f - kSliderFactor) + kStartInset, right = rowX + kRowW - kEndGap - kValueCol - 3.0f;
             if (pointer.pressed && pointer.In(left - 10, top, right - left + 20, kRow)) dragging = i;
             if (dragging == i && pointer.have && right > left)
-                value = Clamp(RoundTo(low + (high - low) * Clamp((pointer.x - left) / (right - left), 0, 1), brightness ? 0.05f : 1.0f), low, high);
-            uint8_t* config = brightness ? brightnessRow : rangeRow;
-            if (brightness) sprintf_s(number, "%.0f%%", value * 100.0f);
-            else sprintf_s(number, "%.0f m", value);
+                value = Clamp(RoundTo(low + (high - low) * Clamp((pointer.x - left) / (right - left), 0, 1), spec.round), low, high);
+            uint8_t* config = i == RowBrightness ? brightnessRow : i == RowHeight ? heightRow : rangeRow;
+            ShowValue(number, sizeof(number), i, value);
             SliderRow(config, words[kNames[i]], low, high, number);
             float shown = value;
             int state = 0;

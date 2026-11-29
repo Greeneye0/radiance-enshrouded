@@ -1,4 +1,4 @@
-Radiance - Player Light Source 1.1.0 for Enshrouded
+Radiance - Player Light Source 1.2.0 for Enshrouded
 ===================================================
 
 Too dark to see? Your character gives off light, so you don't have to hold a torch.
@@ -6,11 +6,22 @@ Client side only: install it on your own game. The server needs nothing.
 
 How to use it
 -------------
-1. Load into a world. The light is on, with the color, brightness and reach of a Wax Torch.
+1. Load into a world. The light is on, with the color, brightness and reach of a Wax Torch,
+   and Area light lights the ground all around you as well.
 2. F8 turns the light off and on.
-3. Shift+F8 opens the Radiance menu: a switch, Brightness, Range and nine colors. Use it with
-   the mouse. Esc or Close when you are done.
-   Controller: hold LB and press D-pad Left; the D-pad moves through the menu, B closes.
+3. Shift+F8 opens the Radiance menu: Light, Dusk to dawn, Area light, Brightness, Range,
+   Height and nine colors. Use it with the mouse. Esc or Close when you are done.
+   Controller: hold LB and press D-pad Left; D-pad Up and Down move through the menu, Left and
+   Right change the setting, A flips a switch, B closes.
+
+   Dusk to dawn: the light turns on by itself at dusk and off once it is light again, shortly
+   after dawn, by the world's own clock. F8 still turns it on or off in between (for a dark
+   dungeon in the daytime).
+   Area light: 25 more lights in a grid about 50 m across around you, so a whole room or the
+   ground around you is lit, not just the spot you stand on. It follows Brightness and Range.
+   Other players see only your own light, not the area light.
+   Height: how high above you the light floats, up to 10 m. Higher lights a big room more
+   evenly.
 
 Install
 -------
@@ -22,6 +33,14 @@ Install
 
 That's all, for single player, hosted games and dedicated servers alike. Nothing goes on the
 server. Install by hand: Vortex does not know the Greeneye Loader yet.
+
+Linux (Steam Deck, Proton, Wine): after copying the files,
+1. rename dbgcore.dll to dinput8.dll (Wine never loads the name dbgcore.dll), and
+2. in Steam, right-click Enshrouded > Properties > Launch Options and enter
+       WINEDLLOVERRIDES="dinput8=n,b" %command%
+greeneye\linux\LINUX.txt has the full guide: Lutris, plain Wine, dedicated servers, and what
+to do when another mod already uses dinput8.dll. This needs the Greeneye Loader 1.2.4 that
+comes in this zip.
 
 Multiplayer
 -----------
@@ -37,7 +56,9 @@ greeneye\radiance\radiance.ini, each setting explained in the file. Changes appl
 second of saving it, and the menu writes what you change into the same file.
   Enabled, Intensity, Radius   the menu's switch, Brightness and Range (1 and 45 are a Wax Torch)
   Color=255, 137, 88           any color, as red, green, blue or a web color such as #FF8958
-  Flicker, Height, Shadows     how the light flickers, where it sits, whether it casts shadows
+  Height=1.3                   meters above your feet (the menu goes to 10)
+  Area=true, DuskToDawn=false  the menu's Area light and Dusk to dawn switches
+  Flicker, Shadows             how the light flickers, whether it casts shadows
   ToggleLight=F8               the keys; a controller button goes after a comma
   OpenMenu=Shift+F8, Pad:LB+Left
   Language=auto                the menu's language, if you want another than the game's
@@ -56,6 +77,16 @@ radiance.ini, and press F8 once.
 
 Changes
 -------
+1.2.0
+  - Area light, on by default: 25 more lights in a grid around you light a whole room or the
+    ground all around, the way the map's 3D view lights a room. It follows Brightness (from a
+    glow at 10% to fully lit at 300%) and Range, up to 60 m.
+  - Dusk to dawn: the light can turn on by itself at dusk and off once it is light again,
+    shortly after dawn, by the world's own clock. Off by default.
+  - Height slider in the menu: how high above you the light floats, up to 10 m.
+  - The menu's switches show their arrow on the side you can switch to, as the game's do.
+  - Comes with Greeneye Loader 1.2.4, which can also run on Linux (Steam Deck, Proton) as
+    dinput8.dll: see greeneye\linux\LINUX.txt. Nothing changes on Windows.
 1.1.0
   - The menu looks like the game's own dialogs: the framed window Find's search uses, the
     game's stone Close button, and slider rows laid out like the game's Settings screen.

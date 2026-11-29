@@ -18,12 +18,14 @@ Nights in Embervale are dark, and caves are darker. A torch fixes that, but it t
 [*][b]A Wax Torch's light, hands free.[/b] The default matches a Wax Torch you hold: the same warm color, brightness and reach.
 [*][b]No item, no crafting, no slot.[/b] Nothing goes in your backpack, and nothing is added to the game's items.
 [*][b]F8 turns the light on or off.[/b]
-[*][b]Shift+F8 opens a small menu[/b], drawn with the game's own interface: a switch, Brightness, Range and nine colors. Use it with the mouse. Esc or Close when you are done.
-[*][b]Brightness up to three times a torch, range up to 300 m.[/b] Light a whole cave, or keep a small glow around your feet.
+[*][b]Shift+F8 opens a small menu[/b], drawn with the game's own interface: Light, Dusk to dawn, Area light, Brightness, Range, Height and nine colors. Use it with the mouse. Esc or Close when you are done.
+[*][b]Area light, on by default:[/b] 25 more lights in a grid about 50 m across around you, so a whole room or the ground all around you is lit, not just the spot you stand on. It follows Brightness and Range.
+[*][b]Dusk to dawn:[/b] the light can turn on by itself at dusk and off once it is light again, shortly after dawn, by the world's own clock. F8 still turns it on or off in between, for a dark dungeon in the daytime. Off by default.
+[*][b]Brightness up to three times a torch, range up to 300 m, height up to 10 m.[/b] Light a whole cave, or keep a small glow around your feet. A higher light lights a big room more evenly.
 [*][b]Works on any server, with nothing installed on it.[/b] The light is on your own game.
 [*][b]Other players with Radiance see your light, and you see theirs[/b] (see Multiplayer below).
 [*][b]In your language:[/b] the menu follows the game's language setting, in all 15 languages Enshrouded supports.
-[*][b]Controller support:[/b] hold LB and press D-pad Left for the menu; D-pad Up and Down move through it, Left and Right change the setting, B closes.
+[*][b]Controller support:[/b] hold LB and press D-pad Left for the menu; D-pad Up and Down move through it, Left and Right change the setting, A flips a switch, B closes.
 [/list]
 
 [center][img]UPLOAD:02-colours.jpg[/img]
@@ -44,6 +46,8 @@ Nights in Embervale are dark, and caves are darker. A torch fixes that, but it t
 [b]Client side only:[/b] that's all, for single player, hosted games and dedicated servers alike. Nothing goes on the server.
 
 [b]Install by hand:[/b] Vortex does not know the Greeneye Loader yet.
+
+[b]Linux (Steam Deck, Proton, Wine):[/b] after copying the files, rename [b]dbgcore.dll[/b] to [b]dinput8.dll[/b] (Wine never loads the name dbgcore.dll), then in Steam right-click Enshrouded > Properties > Launch Options and enter [b]WINEDLLOVERRIDES="dinput8=n,b" %command%[/b]. The full guide is [i]greeneye\linux\LINUX.txt[/i] in the download: Lutris, plain Wine, dedicated servers, and what to do when another mod already uses dinput8.dll.
 
 [b]Uninstall:[/b] delete [i]greeneye\radiance[/i]; if no other Greeneye mod is left, also [i]dbgcore.dll[/i] and the [i]greeneye[/i] folder.
 
@@ -69,7 +73,8 @@ The menu covers the everyday choices. Everything else is in [i]greeneye\radiance
 [*][b]Enabled[/b], [b]Intensity[/b], [b]Radius[/b]: the menu's switch, Brightness and Range. Intensity 1 and Radius 45 are a Wax Torch.
 [*][b]Color[/b] = 255, 137, 88: any color, as red, green, blue from 0 to 255 or a web color such as [i]#FF8958[/i]. The menu offers nine.
 [*][b]Flicker[/b] = 1.0: how fast the light flickers. 0 is a steady light.
-[*][b]Height[/b] = 1.3: where the light sits, in metres above your feet.
+[*][b]Height[/b] = 1.3: where the light sits, in meters above your feet (the menu goes up to 10).
+[*][b]Area[/b] = true and [b]DuskToDawn[/b] = false: the menu's Area light and Dusk to dawn switches.
 [*][b]Shadows[/b] = false: [i]true[/i] makes the light cast shadows. Costs some frame rate.
 [*][b]ShareMyLight[/b] and [b]ShowOtherLights[/b]: see Multiplayer.
 [*][b]ToggleLight[/b] = F8 and [b]OpenMenu[/b] = Shift+F8, Pad:LB+Left: the keys. Any key with Shift+, Ctrl+ or Alt+ in front; a controller button goes after a comma.
@@ -94,7 +99,8 @@ The translations were made with AI. If a word reads oddly in your language, plea
 [*][b]Plays well with other mods.[/b] It runs through the Greeneye Loader ([i]dbgcore.dll[/i], shared with Find, Quick Deposit, Embervale Teleport, Town Portals, Hollow Halls Progression and The Worst Map Mod), and chains onto hooks other mods put on the same game functions.
 [*][b]Safe on game updates.[/b] Made for the current game version. The mod finds what it needs in the game when it starts; if an update changes that, it switches the affected part off (the menu, the shared lights, or the light itself) instead of risking a crash, and says so in [i]greeneye\loader.log[/i].
 [*]Your character's back can look dark from behind: the light sits inside the body at chest height, like a lantern on your belt. [i]Height[/i] in the settings moves it.
-[*]Works with Steam on Windows. Not tested with other store versions, or on Linux / Steam Deck.
+[*]Area light shows on your game only: other players with Radiance see your own light, not the grid around you.
+[*]Works with Steam on Windows. Linux and Steam Deck run it through the Greeneye Loader 1.2.4 that comes in the zip (see Installation); I haven't tested that myself. Not tested with other store versions.
 [/list]
 
 [line]
@@ -112,6 +118,15 @@ No light at all? Check that [i]dbgcore.dll[/i] sits next to [i]enshrouded.exe[/i
 [line]
 
 [size=4][b]Changelog[/b][/size]
+
+[b]1.2.0[/b]
+[list]
+[*]Area light, on by default: 25 more lights in a grid around you light a whole room or the ground all around, the way the map's 3D view lights a room. It follows Brightness (from a glow at 10% to fully lit at 300%) and Range, up to 60 m.
+[*]Dusk to dawn: the light can turn on by itself at dusk and off once it is light again, shortly after dawn, by the world's own clock. Off by default.
+[*]Height slider in the menu: how high above you the light floats, up to 10 m.
+[*]The menu's switches show their arrow on the side you can switch to, as the game's do.
+[*]Comes with Greeneye Loader 1.2.4, which can also run on Linux (Steam Deck, Proton) as [i]dinput8.dll[/i]: see [i]greeneye\linux\LINUX.txt[/i] in the download. Nothing changes on Windows.
+[/list]
 
 [b]1.1.0[/b]
 [list]

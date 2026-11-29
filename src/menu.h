@@ -349,7 +349,7 @@ void LineAt(float x, float y, float w, float h, const std::string& value, uint8_
 }
 
 // ---- the rows --------------------------------------------------------------------------------------------------
-enum Row { RowLight, RowBrightness, RowRange, RowColour, RowCount };
+enum Row { RowLight, RowDusk, RowArea, RowBrightness, RowRange, RowHeight, RowColour, RowCount };
 struct Preset {
     text::Id name;
     uint8_t r, g, b;
@@ -361,6 +361,24 @@ constexpr Preset kPresets[] = {
 };
 constexpr int kPresetCount = int(std::size(kPresets));
 constexpr float kMinBrightness = 0.1f, kMaxBrightness = 3.0f, kMinRange = 2.0f, kMaxRange = 300.0f;
+// how high above the character the light floats (the ini also takes down to -5 m; past 10 m it makes no difference, the user found)
+constexpr float kMinHeight = 0.0f, kMaxHeight = 10.0f;
+
+// A slider row: its range, the setting it moves, the step a drag rounds to, and the value as shown.
+struct SliderSpec {
+    float low, high, round;
+    float* value;
+};
+SliderSpec SliderOf(Settings& s, int which) {
+    if (which == RowBrightness) return {kMinBrightness, kMaxBrightness, 0.05f, &s.intensity};
+    if (which == RowHeight) return {kMinHeight, kMaxHeight, 0.5f, &s.height};
+    return {kMinRange, kMaxRange, 1.0f, &s.radius};
+}
+void ShowValue(char* out, size_t size, int which, float value) {
+    if (which == RowBrightness) sprintf_s(out, size, "%.0f%%", value * 100.0f);
+    else if (which == RowHeight) sprintf_s(out, size, "%.1f m", value);
+    else sprintf_s(out, size, "%.0f m", value);
+}
 
 bool open = false;
 int row = 0;           // the controller's marked row
@@ -382,15 +400,18 @@ float RoundTo(float v, float step) { return floorf(v / step + 0.5f) * step; }
 
 bool Same(const Settings& a, const Settings& b) {
     return a.enabled == b.enabled && a.red == b.red && a.green == b.green && a.blue == b.blue && a.intensity == b.intensity &&
-           a.radius == b.radius;
+           a.radius == b.radius && a.height == b.height && a.area == b.area && a.dusk == b.dusk;
 }
 
 // One controller step on a row.
 void Step(Settings& s, int which, int direction) {
     switch (which) {
     case RowLight: s.enabled = !s.enabled; break;
+    case RowArea: s.area = !s.area; break;
+    case RowDusk: s.dusk = !s.dusk; break;
     case RowBrightness: s.intensity = Clamp(RoundTo(s.intensity, 0.1f) + 0.1f * direction, kMinBrightness, kMaxBrightness); break;
     case RowRange: s.radius = Clamp(RoundTo(s.radius, 1.0f) + (s.radius >= 20 ? 5.0f : 1.0f) * direction, kMinRange, kMaxRange); break;
+    case RowHeight: s.height = Clamp(RoundTo(s.height, 0.5f) + (s.height >= 5 ? 1.0f : 0.5f) * direction, kMinHeight, kMaxHeight); break;
     case RowColour: {
         const int now = PresetOf(s);
         const int next = now < 0 ? (direction > 0 ? 0 : kPresetCount - 1) : (now + direction + kPresetCount) % kPresetCount;
@@ -417,7 +438,7 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
     Rect(x, y, kWidth, height, kBackground);
     Rect(x, y, kWidth, 3, kAccent);
     LineAt(x + kPad, y + 18, kWidth - 2 * kPad, 34, "RADIANCE", bundle, kAccent);
-    static constexpr text::Id kNames[RowCount] = {text::Light, text::Brightness, text::Range, text::Colour};
+    static constexpr text::Id kNames[RowCount] = {text::Light, text::Dusk, text::Area, text::Brightness, text::Range, text::Height, text::Colour};
     const int preset = PresetOf(s);
     char number[32];
     if (!pointer.down) dragging = -1;
@@ -429,13 +450,14 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
         const bool lit = hover || dragging == i || (padShown && i == row);
         LineAt(x + kPad, top + 10, kValueX - kPad - 8, kRowHeight - 14, words[kNames[i]], bundle, lit ? kWhite : kMuted);
         const float valueX = x + kValueX;
-        if (i == RowLight) {
+        if (i == RowLight || i == RowArea || i == RowDusk) {
             // a switch: its knob at the right when on
+            bool& on = i == RowLight ? s.enabled : i == RowArea ? s.area : s.dusk;
             const float w = 64, h = 26, sy = top + 10;
-            Rect(valueX, sy, w, h, s.enabled ? kAccent : kTrack);
-            Rect(s.enabled ? valueX + w - h + 3 : valueX + 3, sy + 3, h - 6, h - 6, kWhite);
-            LineAt(valueX + w + 16, top + 10, 200, kRowHeight - 14, words[s.enabled ? text::On : text::Off], bundle, lit ? kWhite : kMuted);
-            if (hover && pointer.pressed) s.enabled = !s.enabled;
+            Rect(valueX, sy, w, h, on ? kAccent : kTrack);
+            Rect(on ? valueX + w - h + 3 : valueX + 3, sy + 3, h - 6, h - 6, kWhite);
+            LineAt(valueX + w + 16, top + 10, 200, kRowHeight - 14, words[on ? text::On : text::Off], bundle, lit ? kWhite : kMuted);
+            if (hover && pointer.pressed) on = !on;
         } else if (i == RowColour) {
             // the colours to pick from; the one in use framed
             constexpr float kChip = 28, kGap = 8;
@@ -447,18 +469,17 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
                 if (over && pointer.pressed) s.red = kPresets[c].r, s.green = kPresets[c].g, s.blue = kPresets[c].b;
             }
         } else {
-            const bool brightness = i == RowBrightness;
-            const float low = brightness ? kMinBrightness : kMinRange, high = brightness ? kMaxBrightness : kMaxRange;
-            float& value = brightness ? s.intensity : s.radius;
+            const SliderSpec spec = SliderOf(s, i);
+            const float low = spec.low, high = spec.high;
+            float& value = *spec.value;
             if (pointer.pressed && pointer.In(valueX - 10, top, kBar + 20, kRowHeight - 4)) dragging = i;
             if (dragging == i && pointer.have)
-                value = Clamp(RoundTo(low + (high - low) * Clamp((pointer.x - valueX) / kBar, 0, 1), brightness ? 0.05f : 1.0f), low, high);
+                value = Clamp(RoundTo(low + (high - low) * Clamp((pointer.x - valueX) / kBar, 0, 1), spec.round), low, high);
             const float fraction = Clamp((value - low) / (high - low), 0, 1);
             Rect(valueX, top + 19, kBar, 8, kTrack);
             if (fraction > 0.004f) Rect(valueX, top + 19, kBar * fraction, 8, kAccent);
             Rect(valueX + kBar * fraction - 4, top + 12, 8, 22, lit ? kWhite : kMuted);
-            if (brightness) sprintf_s(number, "%.0f%%", value * 100.0f);
-            else sprintf_s(number, "%.0f m", value);
+            ShowValue(number, sizeof(number), i, value);
             LineAt(valueX + kBar + 18, top + 10, kWidth - kValueX - kBar - kPad - 18, kRowHeight - 14, number, bundle, lit ? kWhite : kMuted);
         }
     }
@@ -632,7 +653,7 @@ void Frame() {
                 if (down) row = (row + 1) % RowCount;
                 if (left) Step(s, row, -1);
                 if (right) Step(s, row, +1);
-                if (accept && row == RowLight) Step(s, row, +1);
+                if (accept && (row == RowLight || row == RowArea || row == RowDusk)) Step(s, row, +1);
             }
         }
         if (!SafeDraw(s, close)) {

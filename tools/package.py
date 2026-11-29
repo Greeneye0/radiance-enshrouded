@@ -32,7 +32,8 @@ readme = open(os.path.join(ROOT, 'dist', 'README.txt'), encoding='utf-8').read()
 if version not in ini.splitlines()[0] or version not in readme.splitlines()[0]:
     sys.exit('radiance.ini or dist/README.txt names another version than %s' % version)
 defaults = {'Enabled': 'true', 'Color': '255, 137, 88', 'Intensity': '1.0', 'Radius': '45', 'Language': 'auto',
-            'ToggleLight': 'F8, NoPad', 'OpenMenu': 'Shift+F8, Pad:LB+Left'}
+            'ToggleLight': 'F8, NoPad', 'OpenMenu': 'Shift+F8, Pad:LB+Left',
+            'Area': 'true', 'DuskToDawn': 'false', 'Height': '1.3'}
 for key, value in defaults.items():
     found = re.search(r'^%s=(.*)$' % key, ini, re.M)
     if not found or found.group(1).strip() != value:
@@ -45,6 +46,10 @@ files = [
     (os.path.join(ROOT, 'dist', 'README.txt'), 'README.txt'),
     (os.path.join(ROOT, 'LICENSE'), 'LICENSE'),
 ]
+# greeneye/linux/: the Linux guide and the chain example (GreeneyeLoader/tools/linux_files.py)
+sys.path.insert(0, os.path.join(ROOT, '..', 'GreeneyeLoader', 'tools'))
+import linux_files  # noqa: E402
+files += linux_files.entries()
 out = os.path.join(ROOT, 'dist', f'Radiance-{version}.zip')
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for src, arc in files:

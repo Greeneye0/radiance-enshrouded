@@ -30,7 +30,7 @@
 
 namespace {
 
-constexpr char kVersion[] = "1.1.0";
+constexpr char kVersion[] = "1.2.0";
 
 // ---- the game's types (reflected: keen::RenderLight 28 bytes, keen::WorldTransform 56 bytes) ----
 #pragma pack(push, 4)
@@ -108,6 +108,8 @@ struct Settings {
     float flicker = 1.0f;                    // 0 = steady
     float height = 1.3f;                     // metres above the feet
     bool shadows = false;
+    bool dusk = false;      // turn on by itself at dusk and off once it is light again (shortly after dawn)
+    bool area = true;       // also light the ground all round (a grid of lights fixed to the world, as the map's live view)
     bool share = true;      // tell the other players' Radiance what this light is
     bool showOthers = true; // draw theirs
 };
@@ -176,12 +178,16 @@ void ReadSettings() {
     GetPrivateProfileStringW(L"Light", L"Enabled", L"true", text, 32, g_ini.c_str());
     s.enabled = ParseSwitch(text, true);
     ReadColour(s);
-    s.intensity = ReadFloat(L"Intensity", s.intensity, 0.0f, 100.0f);
+    s.intensity = ReadFloat(L"Intensity", s.intensity, 0.0f, 2000.0f);
     s.radius = ReadFloat(L"Radius", s.radius, 0.5f, 300.0f);
     s.height = ReadFloat(L"Height", s.height, -5.0f, 10.0f);
     s.flicker = ReadFloat(L"Flicker", s.flicker, 0.0f, 20.0f);
     GetPrivateProfileStringW(L"Light", L"Shadows", L"false", text, 32, g_ini.c_str());
     s.shadows = ParseSwitch(text, false);
+    GetPrivateProfileStringW(L"Light", L"DuskToDawn", L"false", text, 32, g_ini.c_str());
+    s.dusk = ParseSwitch(text, false);
+    GetPrivateProfileStringW(L"Light", L"Area", L"true", text, 32, g_ini.c_str());
+    s.area = ParseSwitch(text, true);
     GetPrivateProfileStringW(L"Multiplayer", L"ShareMyLight", L"true", text, 32, g_ini.c_str());
     s.share = ParseSwitch(text, true);
     GetPrivateProfileStringW(L"Multiplayer", L"ShowOtherLights", L"true", text, 32, g_ini.c_str());
@@ -211,8 +217,11 @@ void WriteSettings() {
     swprintf_s(text, L"%d, %d, %d", int(s.red), int(s.green), int(s.blue)), put(L"Color");
     swprintf_s(text, L"%.2f", s.intensity), put(L"Intensity");
     swprintf_s(text, L"%.0f", s.radius), put(L"Radius");
+    swprintf_s(text, L"%.1f", s.height), put(L"Height");
     swprintf_s(text, L"%.2f", s.flicker), put(L"Flicker");
     wcscpy_s(text, s.shadows ? L"true" : L"false"), put(L"Shadows");
+    wcscpy_s(text, s.dusk ? L"true" : L"false"), put(L"DuskToDawn");
+    wcscpy_s(text, s.area ? L"true" : L"false"), put(L"Area");
 }
 
 // The ini is watched on a thread of its own (a slow disk must not stall a frame): a saved change shows within a second.
@@ -392,6 +401,10 @@ constexpr uint32_t kLightIntensity = Fnv("light_intensity"), kLightRadius = Fnv(
                    kLightEnabled = Fnv("light_enabled"), kLightShadows = Fnv("light_shadows_enabled"),
                    kLightFlicker = Fnv("light_flicker_speed"), kLifetime = Fnv("lifetime"), kDuration = Fnv("duration");
 static_assert(kLightIntensity == 0x0fd9ca11u && kLightShadows == 0x2e2a1debu);
+// A float of the light-only effect whose name is not known (its hash only), 50 as shipped: the distance from the camera
+// at which the light starts to fade out; 25 m farther it is gone (the float 0x3e69575b, 25 as shipped). Found
+// 2026-11-29: the map's live view, 110 m over a room, had no light from its fill lights until this was raised.
+constexpr uint32_t kLightFadeStart = 0x698087fcu;
 // The light-only effect the defaults were chosen on (warm, flickering, 13 m). If a patch drops it, any loaded effect
 // of the same shape is used instead.
 constexpr uint8_t kPreferred[16] = {0xd6, 0xa0, 0x6e, 0x82, 0x81, 0x21, 0xea, 0x4f, 0x8a, 0xba, 0x34, 0x91, 0xcd, 0x40, 0xc3, 0x9d};
@@ -401,6 +414,7 @@ struct Effect {
     uint8_t guid[16]{};
     uint8_t defaults[kParameterBytes]{};
     int intensity = -1, radius = -1, colour = -1, enabled = -1, shadows = -1, flicker = -1; // byte offsets, -1: none
+    int fadeStart = -1; // how far from the camera the light starts to fade (kLightFadeStart)
 };
 std::atomic<bool> g_broken{false};
 
@@ -434,6 +448,7 @@ bool Describe(const uint8_t* resource, Effect& out) {
         if (name == kLightEnabled && type == kBool) out.enabled = range[0];
         if (name == kLightShadows && type == kBool) out.shadows = range[0];
         if (name == kLightFlicker && type == kFloat) out.flicker = range[0];
+        if (name == kLightFadeStart && type == kFloat) out.fadeStart = range[0];
     }
     if (out.intensity < 0 || out.radius < 0 || out.colour < 0) return false;
     return Peek(resource, kResourceDefaults, out.defaults);
@@ -480,7 +495,96 @@ bool FindEffect(const uint8_t* system, Effect& out) {
 void SyncTick();
 #include "menu.h"
 #include "sync.h"
-void SyncTick() { sync::Tick(menu::UiClient()); }
+namespace dusk {
+void Tick(void* uiClient);
+}
+void SyncTick() {
+    void* uiClient = menu::UiClient();
+    sync::Tick(uiClient);
+    dusk::Tick(uiClient);
+}
+
+// Dusk to dawn: the light goes on as dusk starts and off as dawn ends, by the world's own clock and its own sunrise and
+// sunset (the Dawn and Dusk the map mod's minimap clock shows: 45 game minutes either side). Only at those two moments
+// (and once on entering a world), so F8 and the menu still turn it on or off in between.
+//
+// The clock: the game client's pointer to its Daytime (game client + 0x466ff0 on 2026-11-04, the map mod's place; the
+// code reaches it through a lookup, so it is not read from the code): +0x28 sunrise, +0x30 sunset, +0x48 now, all in
+// nanoseconds into the day. The place moves with the client's player handle, which is read from the code; every value
+// is checked, and anything odd leaves the light alone.
+namespace dusk {
+size_t clockAt = 0;
+bool Init() {
+    const size_t handle = code::FromCode("ClientPlayer", "39 BF ?? ?? ?? ?? 75 ?? 4C 39 7C 24 58", 2,
+                                         "8D 8F ?? ?? ?? ?? E8 ?? ?? ?? ?? 89 43 10", 2, 0x466b44);
+    clockAt = 0x466ff0 + handle - 0x466b44;
+    return true;
+}
+constexpr int64_t kDay = 86400000000000LL, kTwilight = 45LL * 60 * 1000000000LL;
+// 1 night (dusk to the end of dawn), 0 day, -1 unreadable
+char why[200] = "";
+int Night(void* uiClient) {
+    if (!uiClient || !clockAt) return sprintf_s(why, "no UI client (%p) or place (0x%zx)", uiClient, clockAt), -1;
+    // (the map mod reads it from the game client or, failing that, the UI client; whichever holds a clock that makes sense)
+    uint8_t* const bases[2] = {hiddenchat::GameClient(static_cast<uint8_t*>(uiClient)), static_cast<uint8_t*>(uiClient)};
+    int64_t now = 0, sunrise = 0, sunset = 0;
+    bool ok = false;
+    for (uint8_t* base : bases) {
+        uint8_t* daytime = nullptr;
+        if (!base || !Peek(base, clockAt, daytime) || !daytime || !Peek(daytime, 0x48, now) || !Peek(daytime, 0x28, sunrise) ||
+            !Peek(daytime, 0x30, sunset)) {
+            sprintf_s(why, "base %p, clock %p (+0x%zx) unreadable", base, daytime, clockAt);
+            continue;
+        }
+        if (now < 0 || now > 2 * kDay || sunrise <= 0 || sunrise >= kDay || sunset <= sunrise || sunset >= kDay) {
+            sprintf_s(why, "odd values: now %lld, sunrise %lld, sunset %lld", now, sunrise, sunset);
+            continue;
+        }
+        ok = true;
+        break;
+    }
+    if (!ok) return -1;
+    static bool shown = false;
+    if (!shown) {
+        shown = true;
+        const auto hm = [](int64_t ns) { return int((ns % kDay) / 60000000000LL); };
+        Log("dusk to dawn: the world's clock reads %02d:%02d (sunrise %02d:%02d, sunset %02d:%02d)", hm(now) / 60, hm(now) % 60,
+            hm(sunrise) / 60, hm(sunrise) % 60, hm(sunset) / 60, hm(sunset) % 60);
+    }
+    now %= kDay;
+    return now >= sunset - kTwilight || now < sunrise + kTwilight ? 1 : 0;
+}
+int last = -1;           // what the clock said last time (-1: not read yet in this world)
+void* lastClient = nullptr;
+ULONGLONG nextLook = 0;
+bool logged = false;
+void Tick(void* uiClient) {
+    const ULONGLONG now = GetTickCount64();
+    if (now < nextLook) return;
+    nextLook = now + 1000;
+    if (uiClient != lastClient) lastClient = uiClient, last = -1; // another world: set it once by the clock
+    AcquireSRWLockShared(&g_settingsLock);
+    Settings s = g_settings;
+    ReleaseSRWLockShared(&g_settingsLock);
+    if (!s.dusk) {
+        last = -1;
+        return;
+    }
+    const int night = Night(uiClient);
+    if (night < 0) {
+        if (!logged && uiClient) logged = true, Log("dusk to dawn: the world's clock could not be read in this game build (%s); the light is left as it is", why);
+        return;
+    }
+    if (night != last) {
+        last = night;
+        if (s.enabled != (night == 1)) {
+            s.enabled = night == 1;
+            SaveSettings(s);
+            Log("dusk to dawn: %s", night ? "dusk, the light goes on" : "it is light again, the light goes off");
+        }
+    }
+}
+} // namespace dusk
 
 // The lights of one renderer that stages frames (the world's; a second view of the world gets its own set): this
 // player's and one for each other player heard of. Kept across hot reloads, so a new generation finds what the old one
@@ -502,6 +606,38 @@ struct Kept {
     Slot slots[4];
 };
 Kept* g_kept = nullptr;
+
+// Fill lights: lights another mod of the same author asks for, anywhere in the world (the map mod's live view lights
+// the rooms it looks into from above: a light on the player only reaches the room the player stands in). Asked for
+// through a small named block of shared memory, so neither mod needs the other's code: the asker writes the places and
+// the look and stamps the time; while the stamp is fresh (a second) the lights stand, then they go. Kept apart from
+// Kept (whose layout the released version's lights live in).
+constexpr int kMaxFill = 128; // (32 until 2026-11-29: the map lights what it sees from 100 m and more; block and kept set renamed with it)
+struct FillShare {
+    uint32_t magic; // 'GFL1'
+    uint32_t count;
+    uint64_t tick;  // GetTickCount64 as it was written
+    float red, green, blue, intensity, radius, pad;
+    double position[kMaxFill][3];
+};
+struct KeptFill {
+    Light lights[4][kMaxFill];
+};
+KeptFill* g_keptFill = nullptr;
+const FillShare* g_fillShare = nullptr;
+const FillShare* FillAsked() {
+    if (!g_fillShare) {
+        static ULONGLONG s_tried = 0;
+        const ULONGLONG now = GetTickCount64();
+        if (now - s_tried < 1000) return nullptr;
+        s_tried = now;
+        if (HANDLE h = OpenFileMappingW(FILE_MAP_READ, FALSE, L"Local\\GreeneyeFillLights.v2"))
+            g_fillShare = static_cast<const FillShare*>(MapViewOfFile(h, FILE_MAP_READ, 0, 0, sizeof(FillShare)));
+    }
+    const FillShare* f = g_fillShare;
+    if (!f || f->magic != 0x314c4647u || f->count > kMaxFill || GetTickCount64() - f->tick > 1000) return nullptr;
+    return f;
+}
 Effect g_effect; // chosen once per effect system
 void* g_effectOf = nullptr;
 
@@ -522,14 +658,20 @@ void Remove(Slot& s, Light& light) {
     if (Alive(s, light)) g_fxDestroy(s.manager, light.handle);
     light.handle = 0;
 }
+void RemoveFill(Slot& s) {
+    if (!g_keptFill || !g_kept) return;
+    for (Light& light : g_keptFill->lights[&s - g_kept->slots]) Remove(s, light);
+}
 void RemoveAll(Slot& s) {
     Remove(s, s.own);
     for (Light& light : s.others) Remove(s, light), light.owner = 0;
+    RemoveFill(s);
 }
 
 struct Look {
     float red, green, blue, intensity, radius, flicker;
     bool shadows;
+    float reach = 0.0f; // over 0: seen from this far from the camera (a fill light the map asks for); else as the effect ships
 };
 
 // Starts the light, or moves and restyles the one running.
@@ -544,6 +686,7 @@ void Place(Slot& slot, Light& light, uint8_t* manager, const Look& look, const W
     const uint8_t colour[4] = {static_cast<uint8_t>(look.red), static_cast<uint8_t>(look.green), static_cast<uint8_t>(look.blue), 255};
     put(g_effect.intensity, &intensity), put(g_effect.radius, &look.radius), put(g_effect.colour, colour), put(g_effect.enabled, &yes);
     put(g_effect.shadows, &shadows), put(g_effect.flicker, &look.flicker);
+    if (look.reach > 0.0f) put(g_effect.fadeStart, &look.reach);
     parameters[kParameterBytes] = 1;
 
     WorldTransform transform{};
@@ -605,6 +748,7 @@ void Update(void* renderer) {
     if (slot->manager != manager) { // a new effect manager: the handles kept were the old one's
         *slot = {};
         slot->renderer = renderer, slot->manager = manager, slot->seen = now;
+        if (g_keptFill) std::memset(g_keptFill->lights[slot - g_kept->slots], 0, sizeof(g_keptFill->lights[0]));
     }
 
     if (g_effectOf != system) { // a new world's effect system: look the effect up again
@@ -626,6 +770,44 @@ void Update(void* renderer) {
               settings.height);
     else
         Remove(*slot, slot->own);
+
+    // the fill lights another mod asks for (steady, no shadows), whatever this player's own light is set to; else this
+    // player's area light: the same kind of grid round the player (5 x 5, 12 m apart, fixed to the world so it does not
+    // swim as the player walks, 2.4 m over the player's feet), in the player's colour and brightness
+    if (g_keptFill) {
+        Light* fill = g_keptFill->lights[slot - g_kept->slots];
+        const FillShare* asked = FillAsked();
+        uint32_t n = asked ? asked->count : 0;
+        for (uint32_t i = 0; i < n; ++i) {
+            WorldTransform spot{};
+            for (int k = 0; k < 3; ++k) spot.position[k] = static_cast<int64_t>(asked->position[i][k] * 4294967296.0);
+            // (the asker's "pad" float: from how far its lights are to be seen, 0 for the effect's own 50 m)
+            Place(*slot, fill[i], manager, Look{asked->red, asked->green, asked->blue, asked->intensity, asked->radius, 0.0f, false, asked->pad > 0.0f && asked->pad < 100000.0f ? asked->pad : 0.0f}, spot, 0.0f);
+        }
+        if (n == 0 && settings.area && settings.enabled && settings.intensity > 0.0f) { // (the map stamps an empty ask while its view is shut)
+            constexpr int kSide = 5;
+            constexpr double kStep = 12.0, kFixed = 4294967296.0;
+            constexpr float kAreaHeight = 2.4f;
+            const float kAreaRadius = settings.radius < 12.0f ? 12.0f : settings.radius > 60.0f ? 60.0f : settings.radius; // the Range, up to 60 m (floors below)
+            // Brightness on a curve: the game's exposure evens out bright light, so at 93 torches a light per 100% the
+            // room looked the same from 50% to 300% (2026-11-29, measured: 45 torches a light already looks full). 5 x
+            // Brightness^2 torches a light spreads the slider over the whole range: 300% full, 100% half, 10% a glow.
+            const float perLight = 5.0f * settings.intensity * settings.intensity;
+            const double cx = std::round(double(at.position[0]) / kFixed / kStep) * kStep;
+            const double cz = std::round(double(at.position[2]) / kFixed / kStep) * kStep;
+            for (int i = 0; i < kSide; ++i)
+                for (int j = 0; j < kSide && n < uint32_t(kMaxFill); ++j, ++n) {
+                    WorldTransform spot{};
+                    spot.position[0] = static_cast<int64_t>((cx + (i - kSide / 2) * kStep) * kFixed);
+                    spot.position[1] = at.position[1];
+                    spot.position[2] = static_cast<int64_t>((cz + (j - kSide / 2) * kStep) * kFixed);
+                    Place(*slot, fill[n], manager,
+                          Look{settings.red, settings.green, settings.blue, perLight, kAreaRadius, 0.0f, false}, spot,
+                          kAreaHeight);
+                }
+        }
+        for (uint32_t i = n; i < kMaxFill; ++i) Remove(*slot, fill[i]);
+    }
 
     // the other players': each on its player's row while that row is in view
     static sync::Remote remotes[sync::kMaxRemotes];
@@ -868,6 +1050,7 @@ GREENEYE_MOD_START {
     if (!ReadResourceLayout()) return false;
     g_kept = static_cast<Kept*>(host->keep("radiance.effects.2", sizeof(Kept)));
     if (!g_kept) return false;
+    g_keptFill = static_cast<KeptFill*>(host->keep("radiance.fill.2", sizeof(KeptFill)));
     g_fxCreate = reinterpret_cast<FxCreateFn>(create);
     g_fxDestroy = reinterpret_cast<FxDestroyFn>(destroy);
     g_fxMove = reinterpret_cast<FxMoveFn>(move);
@@ -897,7 +1080,7 @@ GREENEYE_MOD_START {
         return false;
     }
     // optional: without the menu the ini alone sets the light; other players' lights need its frame hook
-    if (menu::Init(host, image, text)) sync::Init(host);
+    if (menu::Init(host, image, text)) sync::Init(host), dusk::Init();
     Log("layout: %d game fields and checks read from the game itself (%d moved, %d not found)", code::stats.found, code::stats.moved,
         code::stats.missing);
     Log("%s started (effect manager at renderer +0x%x, effect table at +0x%x, player row slot %u)", kVersion, g_layout.manager,
