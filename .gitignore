@@ -17,3 +17,6 @@ assets/raw/
 
 # the banner art the header and card are cut from (kept locally)
 assets/banner.*
+
+# internal pre-release notes (key audit)
+BEFORE-NEXT-RELEASE.md
