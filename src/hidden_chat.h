@@ -6,7 +6,7 @@
 // chat window never draws. Include it in exactly one .cpp per mod. Every hook goes through the
 // Greeneye Loader (chained with those mods' own hooks on the same functions).
 //
-//  - Client -> server: Send(gameClient, line) dispatches chat command 0x74 with type 255. The
+//  - Client -> server: Send(gameClient, line) dispatches the chat command (0x78; 0x74 before 2026-12-01) with type 255. The
 //    game sends chat only while the server allows text chat (the user's server has it off), so
 //    the client's "text chat allowed" byte is set to 1 around this one dispatch.
 //  - Server: the chat store's append is hooked; the handler sees each type-255 line with the
@@ -18,6 +18,7 @@
 // Signatures (client exe build 1273043 RVA / server exe RVA): verified unique by
 // ArchitectPlacer\tools\verify-signatures.bat and NativeBulk\tools\verify_signatures.py.
 #define WIN32_LEAN_AND_MEAN
+#include "ui_commands.h"
 #include <windows.h>
 #include <atomic>
 #include <cstdint>
@@ -36,7 +37,7 @@ inline constexpr size_t kMaxLine = 160;
 inline constexpr const char* kAppend = "40 55 56 41 54 41 55 41 57 48 83 EC 30 49 8B 41 08 33 ED";
 inline constexpr size_t kAppendLen = 13;
 // Client: the game client's chat command dispatch (0x852760).
-inline constexpr const char* kSend = "4C 8B DC 55 56 57 49 8D AB 18 FF FF FF";
+inline constexpr const char* kSend = "4C 8B DC 55 56 57 49 8D AB ?? ?? FF FF 48 81 EC ?? ?? 00 00 0F B6 02 48 8B F2 FF";
 // Client: cmp byte [rdi+allowed], 0 / jne / cmp byte [rdx+1], 4 in the chat command (0x853F5C);
 // the disp32 at +2 is the game client's "text chat allowed" byte.
 inline constexpr const char* kChatAllowed = "80 BF ?? ?? ?? ?? 00 75 ?? 80 7A 01 04";
@@ -58,7 +59,7 @@ inline size_t g_clientStore = kClientStore;
 inline bool g_clientStoreRead = false;
 inline uint8_t* g_storeSite = nullptr; // where kStoreSite and kChatAllowed were found (for the log)
 inline uint8_t* g_storeCheck = nullptr;
-inline constexpr size_t kClientHandle = 0x466b44;   // the local player's handle
+inline constexpr size_t kClientHandle = 0x46a154; // 0x466b44 before the 2026-12-01 patch   // the local player's handle
 // Server player slots: 16 of 0x148 bytes at +0x1e0, +0 used, +0x18 entity, +0x48 account.
 inline constexpr size_t kSlots = 0x1e0, kSlotSize = 0x148, kSlotCount = 16, kSlotEntity = 0x18, kSlotAccount = 0x48;
 
@@ -208,6 +209,11 @@ inline bool InstallSend(const GreeneyeHost* host, bool& allowedFound, std::strin
         why = "the game's chat send was not found";
         return false;
     }
+    // The chat command's number (kSendChat) belongs to one command table: with another, nothing is sent.
+    if (!greeneye::uicmd::TableMatches(send, [host](const void* p, void* out, size_t n) { host->read(p, out, n); })) {
+        why = "the game's UI commands are numbered differently in this game version";
+        return false;
+    }
     g_dispatch = reinterpret_cast<DispatchFn>(send);
     if (uint8_t* check = host->find(kChatAllowed, nullptr)) {
         int32_t disp = 0;
@@ -250,7 +256,7 @@ inline bool Send(void* gameClient, std::string_view line)
     if (!gameClient || !g_dispatch || line.empty() || line.size() > kMaxLine)
         return false;
     alignas(8) uint8_t command[0x410]{};
-    command[0] = 0x74;
+    command[0] = greeneye::uicmd::kSendChat; // 0x74 before the 2026-12-01 patch
     command[1] = kType;
     std::memcpy(command + 2, line.data(), line.size());
     At<uint16_t>(command, 0x402) = static_cast<uint16_t>(line.size());

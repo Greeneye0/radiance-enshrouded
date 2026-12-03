@@ -18,7 +18,7 @@ Nights in Embervale are dark, and caves are darker. A torch fixes that, but it t
 [*][b]A Wax Torch's light, hands free.[/b] The default matches a Wax Torch you hold: the same warm color, brightness and reach.
 [*][b]No item, no crafting, no slot.[/b] Nothing goes in your backpack, and nothing is added to the game's items.
 [*][b]F8 turns the light on or off.[/b]
-[*][b]Shift+F8 opens a small menu[/b], drawn with the game's own interface: Light, Dusk to dawn, Area light, Brightness, Range, Height and nine colors. Use it with the mouse. Esc or Close when you are done.
+[*][b]Alt+F8 opens a small menu[/b], drawn with the game's own interface: Light, Dusk to dawn, Area light, Brightness, Range, Height and nine colors. Use it with the mouse. Esc or Close when you are done.
 [*][b]Area light, on by default:[/b] 25 more lights in a grid about 50 m across around you, so a whole room or the ground all around you is lit, not just the spot you stand on. It follows Brightness and Range.
 [*][b]Dusk to dawn:[/b] the light can turn on by itself at dusk and off once it is light again, shortly after dawn, by the world's own clock. F8 still turns it on or off in between, for a dark dungeon in the daytime. Off by default.
 [*][b]Brightness up to three times a torch, range up to 300 m, height up to 10 m.[/b] Light a whole cave, or keep a small glow around your feet. A higher light lights a big room more evenly.
@@ -30,7 +30,7 @@ Nights in Embervale are dark, and caves are darker. A torch fixes that, but it t
 
 [center][img]https://staticdelivery.nexusmods.com/mods/5811/images/384/384-1795988310-454134168.jpg[/img]
 
-[img]https://staticdelivery.nexusmods.com/mods/5811/images/384/384-1795988322-1091472718.jpg[/img][/center]
+[img]https://staticdelivery.nexusmods.com/mods/5811/images/384/384-1796277706-540185196.jpg[/img][/center]
 
 [line]
 
@@ -40,12 +40,12 @@ Nights in Embervale are dark, and caves are darker. A torch fixes that, but it t
 [*]Close Enshrouded.
 [*]Open the game folder (Steam: right-click Enshrouded > Manage > Browse local files).
 [*]Copy everything from the zip into it, keeping the folders: [b]dbgcore.dll[/b] next to [i]enshrouded.exe[/i], and the [b]greeneye\radiance[/b] folder.
-[*]Start the game and load into a world. The light is on; [b]F8[/b] turns it off and on, [b]Shift+F8[/b] opens the menu.
+[*]Start the game and load into a world. The light is on; [b]F8[/b] turns it off and on, [b]Alt+F8[/b] opens the menu.
 [/list]
 
 [b]Client side only:[/b] that's all, for single player, hosted games and dedicated servers alike. Nothing goes on the server.
 
-[b]Install by hand:[/b] Vortex does not know the Greeneye Loader yet.
+[b]Vortex:[/b] Mod Manager Download works with Vortex's Enshrouded extension 0.4.1 or newer, which puts the Greeneye Loader in place for you.
 
 [b]Linux (Steam Deck, Proton, Wine):[/b] after copying the files, rename [b]dbgcore.dll[/b] to [b]dinput8.dll[/b] (Wine never loads the name dbgcore.dll), then in Steam right-click Enshrouded > Properties > Launch Options and enter [b]WINEDLLOVERRIDES="dinput8=n,b" %command%[/b]. The full guide is [i]greeneye\linux\LINUX.txt[/i] in the download: Lutris, plain Wine, dedicated servers, and what to do when another mod already uses dinput8.dll.
 
@@ -77,7 +77,7 @@ The menu covers the everyday choices. Everything else is in [i]greeneye\radiance
 [*][b]Area[/b] = true and [b]DuskToDawn[/b] = false: the menu's Area light and Dusk to dawn switches.
 [*][b]Shadows[/b] = false: [i]true[/i] makes the light cast shadows. Costs some frame rate.
 [*][b]ShareMyLight[/b] and [b]ShowOtherLights[/b]: see Multiplayer.
-[*][b]ToggleLight[/b] = F8 and [b]OpenMenu[/b] = Shift+F8, Pad:LB+Left: the keys. Any key with Shift+, Ctrl+ or Alt+ in front; a controller button goes after a comma.
+[*][b]ToggleLight[/b] = F8 and [b]OpenMenu[/b] = Alt+F8, Pad:LB+Left: the keys. Any key with Shift+, Ctrl+ or Alt+ in front; a controller button goes after a comma.
 [*][b]Language[/b] = auto: the menu's language, if you want another than the game's.
 [/list]
 
@@ -100,7 +100,7 @@ The translations were made with AI. If a word reads oddly in your language, plea
 [*][b]Safe on game updates.[/b] Made for the current game version. The mod finds what it needs in the game when it starts; if an update changes that, it switches the affected part off (the menu, the shared lights, or the light itself) instead of risking a crash, and says so in [i]greeneye\loader.log[/i].
 [*]Your character's back can look dark from behind: the light sits inside the body at chest height, like a lantern on your belt. [i]Height[/i] in the settings moves it.
 [*]Area light shows on your game only: other players with Radiance see your own light, not the grid around you.
-[*]Works with Steam on Windows. Linux and Steam Deck run it through the Greeneye Loader 1.2.4 that comes in the zip (see Installation); I haven't tested that myself. Not tested with other store versions.
+[*]Works with Steam on Windows. Linux and Steam Deck run it through the Greeneye Loader 1.2.5 that comes in the zip (see Installation); I haven't tested that myself. Not tested with other store versions.
 [/list]
 
 [line]
@@ -118,6 +118,18 @@ No light at all? Check that [i]dbgcore.dll[/i] sits next to [i]enshrouded.exe[/i
 [line]
 
 [size=4][b]Changelog[/b][/size]
+
+[b]1.2.1[/b]
+[list]
+[*]Works with the Enshrouded update of December 1, 2026: the menu's sliders showed a stray number beside their values, the color you picked had no frame, and seeing other players' lights had stopped. All fixed.
+[*]The menu key is now Alt+F8 (it was Shift+F8, which also fired when you pressed F8 while sprinting). An ini with the old default moves to Alt+F8 by itself; a key you picked stays.
+[*]F8 now works while you sprint or dodge.
+[*]The controller's LB + D-pad Left is only taken from the game while you play, so the game gets it in its own menus.
+[*]Radiance's keys don't act while you type in the chat or in another mod's text box.
+[*]A mouse button held down when the menu opens is let go properly, so your character doesn't keep attacking after it closes.
+[*]An update no longer resets your settings: radiance.ini is no longer in the download. Radiance writes it on its first start and keeps yours after that.
+[*]Comes with Greeneye Loader 1.2.5: installs with Vortex (Enshrouded extension 0.4.1 or newer) and runs on Linux (Steam Deck, Proton) as dinput8.dll: see greeneye\linux\LINUX.txt. Nothing changes on Windows.
+[/list]
 
 [b]1.2.0[/b]
 [list]

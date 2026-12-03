@@ -83,20 +83,53 @@ bool Playing() {
     return shown == screenPlaying || shown <= 0 || shown > 64 || screenPlaying <= 0;
 }
 
+// One of the game's own text fields is being typed in (the chat, a name): its text editor sets a byte of the UI owner,
+// *(G + 0xd0), while it has the keyboard (the byte the map mod reads, PlayKeysFree; 0x2fe70 before the 2026-12-01
+// patch). Or a mod's text box has the keyboard (inp::SomeoneTyping). The hotkeys are off meanwhile: F8 typed in the
+// chat is no toggle.
+constexpr size_t kTextInputFlag = 0x303c8;
+bool GameTextInput() {
+    void* owner = nullptr;
+    void* vtable = nullptr;
+    uint8_t flag = 0;
+    return root && *root && Peek(*root, 0xd0, owner) && owner && Peek(owner, 0, vtable) && vtable && Peek(owner, kTextInputFlag, flag) && flag;
+}
+bool Typing() { return GameTextInput() || inp::SomeoneTyping(); }
+
 // ---- keys ------------------------------------------------------------------------------------------------------
+// The owner's rule (2026-11-29): a key of the mod acts only where it belongs, and is kept from the game only where it
+// acts. ToggleLight acts while playing (the panel open or not), OpenMenu while playing with the menu available, the
+// Menu* keys in the panel; none while something is typed. Frame says where the keys act, the pad filter and the window
+// procedure (other threads) keep a key from the game only then: LB + D-pad Left is the game's in the backpack, on the
+// map, in crafting and the pause menu.
 struct Keys {
     inp::Binding toggle, open, up, down, left, right, close;
 } keys;
 inp::SharedBinding openPad, togglePad;
-std::atomic<ULONGLONG> padPanelUntil{0}; // the panel has the pad: the game sees it idle
+inp::SharedBinding panelKeys[5];          // the Menu* bindings, for the window procedure
+std::atomic<ULONGLONG> padPanelUntil{0};  // the panel has the pad: the game sees it idle
+std::atomic<ULONGLONG> toggleKeysUntil{0}; // ToggleLight acts (playing, nothing typed)
+std::atomic<ULONGLONG> openKeysUntil{0};   // OpenMenu acts (that, and the menu can be drawn)
+std::atomic<ULONGLONG> panelKeysUntil{0};  // the Menu* keys act (the panel is open, nothing typed)
+
+// OpenMenu's default up to 1.2.0 was Shift+F8. Shift is the game's sprint, so F8 pressed while sprinting opened the
+// menu instead of turning the light on or off; it is Alt+F8 now (the game does not use Alt). A file that still holds
+// the old default exactly is moved to the new one; any other value is the player's own and stays.
+constexpr char kOpenMenuDefault[] = "Alt+F8, Pad:LB+Left", kOpenMenuOldDefault[] = "Shift+F8, Pad:LB+Left";
 
 void LoadKeys() {
     if (g_ini.empty()) return;
     char ini[MAX_PATH * 3]{};
     WideCharToMultiByte(CP_ACP, 0, g_ini.c_str(), -1, ini, sizeof(ini), nullptr, nullptr);
     static void (*const log)(const char*) = [](const char* line) { Log("%s", line); };
+    {
+        char was[128]{};
+        GetPrivateProfileStringA("Keys", "OpenMenu", "", was, sizeof(was), ini);
+        if (inp::Same(inp::Trim(was), kOpenMenuOldDefault) && WritePrivateProfileStringA("Keys", "OpenMenu", kOpenMenuDefault, ini))
+            Log("[Keys] OpenMenu: the old default %s is now %s (Shift is the game's sprint)", kOpenMenuOldDefault, kOpenMenuDefault);
+    }
     keys.toggle = inp::ReadIniBinding(ini, "Keys", "ToggleLight", "F8, NoPad", log);
-    keys.open = inp::ReadIniBinding(ini, "Keys", "OpenMenu", "Shift+F8, Pad:LB+Left", log);
+    keys.open = inp::ReadIniBinding(ini, "Keys", "OpenMenu", kOpenMenuDefault, log);
     keys.up = inp::ReadIniBinding(ini, "Keys", "MenuUp", "NoKeys, Pad:Up", log);
     keys.down = inp::ReadIniBinding(ini, "Keys", "MenuDown", "NoKeys, Pad:Down", log);
     keys.left = inp::ReadIniBinding(ini, "Keys", "MenuLeft", "NoKeys, Pad:Left", log);
@@ -104,12 +137,16 @@ void LoadKeys() {
     keys.close = inp::ReadIniBinding(ini, "Keys", "MenuClose", "NoKeys, Pad:B", log); // (Esc always closes too)
     openPad.Set(keys.open);
     togglePad.Set(keys.toggle);
+    const inp::Binding* panel[] = {&keys.up, &keys.down, &keys.left, &keys.right, &keys.close};
+    for (int i = 0; i < 5; ++i) panelKeys[i].Set(*panel[i]);
 }
 
-// What the game reads from a pad: nothing while the panel has it; else the chords' own buttons are kept from it.
+// What the game reads from a pad: nothing while the panel has it; else a chord's own buttons are kept from it while
+// the chord acts (playing, nothing typed), and only then.
 void PadFilter(XINPUT_GAMEPAD& pad, DWORD user) {
     static inp::PadHide hide;
-    if (GetTickCount64() < padPanelUntil.load()) {
+    const ULONGLONG now = GetTickCount64();
+    if (now < padPanelUntil.load()) {
         pad.wButtons = hide.Apply(pad.wButtons, user, 0xFFFF);
         pad.bLeftTrigger = pad.bRightTrigger = 0;
         pad.sThumbLX = pad.sThumbLY = pad.sThumbRX = pad.sThumbRY = 0;
@@ -117,7 +154,78 @@ void PadFilter(XINPUT_GAMEPAD& pad, DWORD user) {
     }
     const inp::PadState state{pad.wButtons, pad.bLeftTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD,
                               pad.bRightTrigger > XINPUT_GAMEPAD_TRIGGER_THRESHOLD};
-    pad.wButtons = hide.Apply(pad.wButtons, user, uint16_t(inp::PadHideMask(openPad.Get(), state) | inp::PadHideMask(togglePad.Get(), state)));
+    uint16_t mask = 0;
+    if (now < openKeysUntil.load()) mask |= inp::PadHideMask(openPad.Get(), state);
+    if (now < toggleKeysUntil.load()) mask |= inp::PadHideMask(togglePad.Get(), state);
+    pad.wButtons = hide.Apply(pad.wButtons, user, mask); // (a button already kept stays kept until it is let go)
+}
+
+// How a key chord matches what is held. The game holds Shift to sprint and Ctrl to dodge, so a chord still matches
+// with those held besides it (F8 while sprinting is F8); the game does not use Alt, so a chord without Alt does not
+// match with Alt held. The score is the number of modifiers the chord names (-1: no match): when chords of two actions
+// match one press, the one naming more of what is held wins (Alt+F8 opens the menu and does not toggle the light).
+int ChordScore(const inp::KeyChord& c, bool shift, bool ctrl, bool alt) {
+    if (c.Empty() || (c.shift && !shift) || (c.ctrl && !ctrl) || c.alt != alt) return -1;
+    return int(c.shift) + int(c.ctrl) + int(c.alt);
+}
+int Mods() { return (inp::KeyDown(VK_SHIFT) ? 1 : 0) | (inp::KeyDown(VK_CONTROL) ? 2 : 0) | (inp::KeyDown(VK_MENU) ? 4 : 0); }
+int ChordScore(const inp::KeyChord& c, int mods) { return ChordScore(c, (mods & 1) != 0, (mods & 2) != 0, (mods & 4) != 0); }
+// A key chord of b held now, by the rule above.
+bool KeysHeldLoose(const inp::Binding& b) {
+    const int mods = Mods();
+    for (int i = 0; i < b.keyCount; ++i) {
+        const inp::KeyChord& c = b.keys[i];
+        if ((!c.vk || inp::KeyDown(c.vk)) && (c.vk ? ChordScore(c, mods) >= 0 : (mods == ((c.shift ? 1 : 0) | (c.ctrl ? 2 : 0) | (c.alt ? 4 : 0)))))
+            return true;
+    }
+    return false;
+}
+
+// Key presses for the hotkeys, read once a frame. A chord fires when its key goes down with its modifiers held, never
+// when a modifier changes under a held key: Shift+F8, then Shift let go with F8 still down, is one press, not a menu
+// and a toggle. (A chord of modifiers alone fires when they come to be held exactly.)
+struct KeyPresses {
+    bool was[256]{}, now[256]{};
+    int mods = 0, modsWas = 0;
+    void Update(const inp::Binding* const* list, int count, bool focused) {
+        memcpy(was, now, sizeof(now));
+        modsWas = mods;
+        memset(now, 0, sizeof(now));
+        mods = focused ? Mods() : 0;
+        if (!focused) return;
+        for (int a = 0; a < count; ++a)
+            for (int i = 0; i < list[a]->keyCount; ++i)
+                if (const int vk = list[a]->keys[i].vk) now[vk] = inp::KeyDown(vk);
+    }
+    // The action of list pressed this frame (its index), or -1.
+    int Pressed(const inp::Binding* const* list, int count) const {
+        int best = -1, bestScore = -1;
+        for (int a = 0; a < count; ++a)
+            for (int i = 0; i < list[a]->keyCount; ++i) {
+                const inp::KeyChord& c = list[a]->keys[i];
+                int score = -1;
+                if (c.vk) {
+                    if (now[c.vk] && !was[c.vk]) score = ChordScore(c, mods);
+                } else if (mods != modsWas && mods == ((c.shift ? 1 : 0) | (c.ctrl ? 2 : 0) | (c.alt ? 4 : 0))) {
+                    score = ChordScore(c, mods);
+                }
+                if (score > bestScore) best = a, bestScore = score;
+            }
+        return best;
+    }
+} presses;
+
+// The window procedure's question: a Menu* key rebound to the keyboard (MenuUp=W) going down now, in the panel. Its
+// press is the panel's, not the game's (W would walk the character too).
+bool PanelKeyGoingDown(int vk) {
+    if (vk <= 0 || vk > 255 || GetTickCount64() >= panelKeysUntil.load()) return false;
+    const int mods = Mods();
+    for (inp::SharedBinding& shared : panelKeys) {
+        const inp::Binding b = shared.Get();
+        for (int i = 0; i < b.keyCount; ++i)
+            if (b.keys[i].vk == vk && ChordScore(b.keys[i], mods) >= 0) return true;
+    }
+    return false;
 }
 
 // A press, repeating while held (for moving through the rows and changing a value).
@@ -148,6 +256,10 @@ std::atomic<bool> escapePressed{false}; // Esc went down while the panel was ope
 std::atomic<ULONGLONG> escapeHeldSince{0};
 std::atomic<long> mouseDx{0}, mouseDy{0}; // raw movement since the last frame
 std::atomic<bool> mouseDown{false};       // the left button, from raw input
+// Mouse buttons that were down when the panel opened: the game saw them go down, so it gets their release (else it
+// would hold a bow drawn or a swing until the next click). Bits: left, right, middle, X1, X2; one set for raw input,
+// one for the window messages, as the game hears both.
+std::atomic<uint32_t> rawUpOwed{0}, messageUpOwed{0};
 
 // When the in-game UI pass last ran. If it stops (the game left play: a disconnect, the main menu) while the panel is
 // open, nothing would close the panel, so the window procedure lets everything through again after a second.
@@ -165,8 +277,21 @@ LRESULT CALLBACK PanelWindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) 
                     if (!(mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) mouseDx += mouse.lLastX, mouseDy += mouse.lLastY;
                     if (mouse.usButtonFlags & RI_MOUSE_LEFT_BUTTON_DOWN) mouseDown = true;
                     if (mouse.usButtonFlags & RI_MOUSE_LEFT_BUTTON_UP) mouseDown = false;
+                    static constexpr USHORT kUp[] = {RI_MOUSE_LEFT_BUTTON_UP, RI_MOUSE_RIGHT_BUTTON_UP, RI_MOUSE_MIDDLE_BUTTON_UP,
+                                                     RI_MOUSE_BUTTON_4_UP, RI_MOUSE_BUTTON_5_UP};
+                    uint32_t give = 0;
+                    for (uint32_t i = 0; i < 5; ++i)
+                        if ((mouse.usButtonFlags & kUp[i]) && (rawUpOwed.load() & (1u << i))) give |= 1u << i;
+                    if (give) {
+                        rawUpOwed &= ~give;
+                        return CallWindowProcW(previousWindowProc, hwnd, message, wp, lp); // a release the game is owed
+                    }
                     return DefWindowProcW(hwnd, message, wp, lp); // (raw input must still be cleaned up)
                 }
+                // a Menu* key on the keyboard: its press is the panel's (the release goes on, so no key stays down)
+                if (panel && input.header.dwType == RIM_TYPEKEYBOARD && !(input.data.keyboard.Flags & RI_KEY_BREAK) &&
+                    input.data.keyboard.VKey != VK_ESCAPE && PanelKeyGoingDown(input.data.keyboard.VKey))
+                    return DefWindowProcW(hwnd, message, wp, lp);
                 if (input.header.dwType == RIM_TYPEKEYBOARD && input.data.keyboard.VKey == VK_ESCAPE) {
                     const bool down = (input.data.keyboard.Flags & RI_KEY_BREAK) == 0;
                     if (down && !panel) return CallWindowProcW(previousWindowProc, hwnd, message, wp, lp); // a new press after closing
@@ -185,6 +310,17 @@ LRESULT CALLBACK PanelWindowProc(HWND hwnd, UINT message, WPARAM wp, LPARAM lp) 
         }
     }
     if (panel) {
+        if ((message == WM_KEYDOWN || message == WM_SYSKEYDOWN) && PanelKeyGoingDown(int(wp))) return 0;
+        uint32_t owed = 0;
+        if (message == WM_LBUTTONUP) owed = 1;
+        else if (message == WM_RBUTTONUP) owed = 2;
+        else if (message == WM_MBUTTONUP) owed = 4;
+        else if (message == WM_XBUTTONUP) owed = GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? 8 : 16;
+        if (message == WM_LBUTTONUP) mouseDown = false;
+        if (owed && (messageUpOwed.load() & owed)) {
+            messageUpOwed &= ~owed;
+            return CallWindowProcW(previousWindowProc, hwnd, message, wp, lp);
+        }
         switch (message) {
         case WM_LBUTTONDOWN: mouseDown = true; return 0;
         case WM_LBUTTONUP: mouseDown = false; return 0;
@@ -244,6 +380,11 @@ bool TakeMouse(bool take) {
         filteredWindow = hwnd;
         mouseDx = 0, mouseDy = 0;
         mouseDown = false;
+        uint32_t held = 0;
+        const int buttons[] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2};
+        for (uint32_t i = 0; i < 5; ++i)
+            if (GetAsyncKeyState(buttons[i]) & 0x8000) held |= 1u << i;
+        rawUpOwed = held, messageUpOwed = held;
         escapePressed = false;
         capture = true;
         return true;
@@ -381,6 +522,8 @@ void ShowValue(char* out, size_t size, int which, float value) {
 }
 
 bool open = false;
+bool devHold = false;       // dev: opened by menu-open.request, kept up without focus
+ULONGLONG devRequestAt = 0; // dev: next look for the request files
 int row = 0;           // the controller's marked row
 bool padShown = false; // the controller is in use: its row is marked
 int dragging = -1;     // the slider row the mouse holds
@@ -563,6 +706,7 @@ void Close() {
     open = false;
     dragging = -1;
     padPanelUntil = 0;
+    panelKeysUntil = 0;
     TakeMouse(false);
 }
 
@@ -605,10 +749,10 @@ void Frame() {
     }
 #endif
     const bool focused = inp::GameHasFocus();
+    const bool typing = Typing(); // the game's chat or a text field, or a mod's text box
     const inp::PadState pad = focused ? inp::ReadPad() : inp::PadState{};
-    auto held = [&](const inp::Binding& b) {
-        return focused && (inp::KeysHeld(b, [](int vk) { return inp::KeyDown(vk); }) || inp::PadHeld(b, pad));
-    };
+    // (nothing while typing: F8 or a rebound Menu* letter typed in the chat is a letter)
+    auto held = [&](const inp::Binding& b) { return focused && !typing && (KeysHeldLoose(b) || inp::PadHeld(b, pad)); };
     AcquireSRWLockShared(&g_settingsLock);
     Settings s = g_settings;
     ReleaseSRWLockShared(&g_settingsLock);
@@ -618,19 +762,56 @@ void Frame() {
     if (!open && filteredWindow && (!escapeHeld.load() || now - escapeHeldSince.load() > 3000)) RestoreWindowProc();
 
     const bool playing = Playing();
-    const bool toggleDown = held(keys.toggle), openDown = held(keys.open);
-    // the on/off key during play or with the panel open (other screens may be using the key)
-    if (toggleDown && !toggleWas && (playing || open)) s.enabled = !s.enabled;
-    toggleWas = toggleDown;
     const bool canDraw = ready && !faulted.load() && root && *root;
-    if (openDown && !openWas && canDraw) {
+    // Where the keys act: ToggleLight while playing (the panel is only ever open while playing), OpenMenu while playing
+    // with the menu available, the Menu* keys in the panel; never while typing. The pad filter and the window procedure
+    // keep a key from the game only there (the 250 ms lapse: the UI pass stopped, the game left play).
+    const bool toggleHere = playing && !typing, openHere = toggleHere && canDraw;
+    toggleKeysUntil = toggleHere ? now + 250 : 0;
+    openKeysUntil = openHere ? now + 250 : 0;
+    // the keyboard: one action per key press, the most exact chord's (F8 toggles, Alt+F8 opens, F8 while sprinting toggles)
+    const inp::Binding* actions[] = {&keys.toggle, &keys.open};
+    presses.Update(actions, 2, focused);
+    const int keyAction = typing ? -1 : presses.Pressed(actions, 2);
+    // the controller: a chord's edge
+    const bool togglePadDown = focused && inp::PadHeld(keys.toggle, pad), openPadDown = focused && inp::PadHeld(keys.open, pad);
+    const bool togglePressed = keyAction == 0 || (togglePadDown && !toggleWas);
+    const bool openPressed = keyAction == 1 || (openPadDown && !openWas);
+    toggleWas = togglePadDown;
+    openWas = openPadDown;
+    const bool openDown = held(keys.open); // (below: while the opening chord is held, its buttons are not the panel's)
+    if (togglePressed && toggleHere) s.enabled = !s.enabled;
+    if (openPressed && openHere) {
         if (open) Close();
         else Open();
     }
-    openWas = openDown;
+#ifdef RADIANCE_DEV
+    // dev: menu-open.request / menu-close.request in the mod's folder open and close the panel without keys or
+    // focus (the MCP's screenshots), and a panel opened so stays up while the game is in the background
+    if (now >= devRequestAt) {
+        devRequestAt = now + 250;
+        const std::wstring dir = g_ini.substr(0, g_ini.rfind(L'\\') + 1); // the mod's folder, as the dev cursor file
+        if (!g_ini.empty() && GetFileAttributesW((dir + L"menu-open.request").c_str()) != INVALID_FILE_ATTRIBUTES) {
+            DeleteFileW((dir + L"menu-open.request").c_str());
+            if (canDraw && playing && !open) {
+                devHold = true;
+                open = true; // (Open() takes the mouse, which needs focus)
+                padShown = true;
+                repeatUp.was = repeatDown.was = repeatLeft.was = repeatRight.was = closeWas = acceptWas = true;
+                Log("dev: menu-open.request taken");
+            }
+        }
+        if (!g_ini.empty() && GetFileAttributesW((dir + L"menu-close.request").c_str()) != INVALID_FILE_ATTRIBUTES) {
+            DeleteFileW((dir + L"menu-close.request").c_str());
+            if (open) { devHold = false; open = false; Log("dev: menu-close.request taken"); }
+        }
+    }
+    if (devHold && !open) devHold = false;
+#endif
     // the game opened a screen of its own (the backpack, the map, a dialog), or lost focus: the panel gives way
-    if (open && (!canDraw || !playing || !focused)) Close();
+    if (open && (!canDraw || !playing || (!focused && !devHold))) Close();
 
+    panelKeysUntil = open && !typing ? now + 250 : 0; // (the window procedure keeps a Menu* key from the game only then)
     if (open) {
         padPanelUntil = now + 250;
         const bool chord = openDown; // while the opening chord is still held, its buttons are not the panel's

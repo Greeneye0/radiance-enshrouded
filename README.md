@@ -4,7 +4,7 @@ Nights in Embervale are dark, and caves are darker. Radiance makes your characte
 
 - The default is the light of a held Wax Torch: the same color, brightness and reach.
 - No item, no crafting, no slot. Client side only: nothing goes on the server and nothing changes in your save.
-- **F8** turns the light on or off. **Shift+F8** opens a small menu drawn with the game's own interface: Light, Dusk to dawn (on at dusk, off after dawn by the world's clock), Area light (a 5 x 5 grid of lights round the player, on by default), Brightness (up to three times a torch), Range (up to 300 m), Height (up to 10 m) and nine colors. It is used with the mouse; Esc or Close when done. A controller opens it with LB + D-pad Left, moves through it with the D-pad, flips switches with A.
+- **F8** turns the light on or off. **Alt+F8** opens a small menu drawn with the game's own interface: Light, Dusk to dawn (on at dusk, off after dawn by the world's clock), Area light (a 5 x 5 grid of lights round the player, on by default), Brightness (up to three times a torch), Range (up to 300 m), Height (up to 10 m) and nine colors. It is used with the mouse; Esc or Close when done. A controller opens it with LB + D-pad Left, moves through it with the D-pad, flips switches with A.
 - Players who both have Radiance see each other's lights, on any server (`src/sync.h`). Tested by one player only so far.
 - The menu comes in all 15 languages the game supports, following the game's language setting. The texts are in `src/strings.h`.
 
@@ -12,14 +12,14 @@ Download and install instructions: see the [Nexus Mods page](https://www.nexusmo
 
 ## Settings
 
-`greeneye\radiance\radiance.ini`, each setting documented in the file. It is read again within a second of being saved, and the menu writes what the player changes into it. Color as RGB, flicker, height, shadows, the multiplayer switches and every key are set there.
+`greeneye\radiance\radiance.ini`, each setting documented in the file. The zip does not ship it: the mod writes it with the defaults on first start, so an update never resets it. It is read again within a second of being saved, and the menu writes what the player changes into it. Color as RGB, flicker, height, shadows, the multiplayer switches and every key are set there.
 
 ## Building
 
 Needs Visual Studio 2022 Build Tools (x64) and Python 3 with Pillow for the tools. The source includes the shared headers in `..\common` (`greeneye.h`, `input_binds.h`, `hidden_chat.h`).
 
 ```
-build.bat                     -> bin\loader\radiance.dll, mod.json, radiance.ini
+build.bat                     -> bin\loader\radiance.dll (radiance.ini built in, written on first start), mod.json
 build-dev.bat                 -> bin-dev\loader\... with RADIANCE_DEV and GREENEYE_INPUT_TEST (testing aids; never ship it)
 tools\package.py              -> dist\Radiance-<version>.zip
 tools\make_nexus_images.py    -> dist\nexus\images\*.jpg (the listing images, from assets\raw)

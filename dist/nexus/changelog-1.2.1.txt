@@ -1,0 +1,8 @@
+Works with the Enshrouded update of December 1, 2026: the menu's sliders showed a stray number beside their values, the color you picked had no frame, and seeing other players' lights had stopped. All fixed.
+The menu key is now Alt+F8 (it was Shift+F8, which also fired when you pressed F8 while sprinting). An ini with the old default moves to Alt+F8 by itself; a key you picked stays.
+F8 now works while you sprint or dodge.
+The controller's LB + D-pad Left is only taken from the game while you play, so the game gets it in its own menus.
+Radiance's keys don't act while you type in the chat or in another mod's text box.
+A mouse button held down when the menu opens is let go properly, so your character doesn't keep attacking after it closes.
+An update no longer resets your settings: radiance.ini is no longer in the download. Radiance writes it on its first start and keeps yours after that.
+Comes with Greeneye Loader 1.2.5: installs with Vortex (Enshrouded extension 0.4.1 or newer) and runs on Linux (Steam Deck, Proton) as dinput8.dll: see greeneye\linux\LINUX.txt. Nothing changes on Windows.

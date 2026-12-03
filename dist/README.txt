@@ -1,4 +1,4 @@
-Radiance - Player Light Source 1.2.0 for Enshrouded
+Radiance - Player Light Source 1.2.1 for Enshrouded
 ===================================================
 
 Too dark to see? Your character gives off light, so you don't have to hold a torch.
@@ -9,7 +9,7 @@ How to use it
 1. Load into a world. The light is on, with the color, brightness and reach of a Wax Torch,
    and Area light lights the ground all around you as well.
 2. F8 turns the light off and on.
-3. Shift+F8 opens the Radiance menu: Light, Dusk to dawn, Area light, Brightness, Range,
+3. Alt+F8 opens the Radiance menu: Light, Dusk to dawn, Area light, Brightness, Range,
    Height and nine colors. Use it with the mouse. Esc or Close when you are done.
    Controller: hold LB and press D-pad Left; D-pad Up and Down move through the menu, Left and
    Right change the setting, A flips a switch, B closes.
@@ -32,14 +32,17 @@ Install
 4. Start the game.
 
 That's all, for single player, hosted games and dedicated servers alike. Nothing goes on the
-server. Install by hand: Vortex does not know the Greeneye Loader yet.
+server.
+
+Vortex: "Mod Manager Download" works with Vortex's Enshrouded extension 0.4.1 or newer, which
+puts the Greeneye Loader in place for you.
 
 Linux (Steam Deck, Proton, Wine): after copying the files,
 1. rename dbgcore.dll to dinput8.dll (Wine never loads the name dbgcore.dll), and
 2. in Steam, right-click Enshrouded > Properties > Launch Options and enter
        WINEDLLOVERRIDES="dinput8=n,b" %command%
 greeneye\linux\LINUX.txt has the full guide: Lutris, plain Wine, dedicated servers, and what
-to do when another mod already uses dinput8.dll. This needs the Greeneye Loader 1.2.4 that
+to do when another mod already uses dinput8.dll. This needs the Greeneye Loader 1.2.5 that
 comes in this zip.
 
 Multiplayer
@@ -52,7 +55,7 @@ far. ShareMyLight and ShowOtherLights in the settings file turn it off.
 
 Settings
 --------
-greeneye\radiance\radiance.ini, each setting explained in the file. Changes apply within a
+greeneye\radiance\radiance.ini (made on the first start), each setting explained in the file. Changes apply within a
 second of saving it, and the menu writes what you change into the same file.
   Enabled, Intensity, Radius   the menu's switch, Brightness and Range (1 and 45 are a Wax Torch)
   Color=255, 137, 88           any color, as red, green, blue or a web color such as #FF8958
@@ -60,7 +63,7 @@ second of saving it, and the menu writes what you change into the same file.
   Area=true, DuskToDawn=false  the menu's Area light and Dusk to dawn switches
   Flicker, Shadows             how the light flickers, whether it casts shadows
   ToggleLight=F8               the keys; a controller button goes after a comma
-  OpenMenu=Shift+F8, Pad:LB+Left
+  OpenMenu=Alt+F8, Pad:LB+Left
   Language=auto                the menu's language, if you want another than the game's
 
 Uninstall
@@ -77,6 +80,23 @@ radiance.ini, and press F8 once.
 
 Changes
 -------
+1.2.1
+  - Works with the Enshrouded update of December 1, 2026: the menu's sliders showed a stray
+    number beside their values, the color you picked had no frame, and seeing other players'
+    lights had stopped. All fixed.
+  - The menu key is now Alt+F8 (it was Shift+F8, which also fired when you pressed F8 while
+    sprinting). An ini with the old default moves to Alt+F8 by itself; a key you picked stays.
+  - F8 now works while you sprint or dodge.
+  - The controller's LB + D-pad Left is only taken from the game while you play, so the game
+    gets it in its own menus.
+  - Radiance's keys don't act while you type in the chat or in another mod's text box.
+  - A mouse button held down when the menu opens is let go properly, so your character doesn't
+    keep attacking after it closes.
+  - An update no longer resets your settings: radiance.ini is no longer in the download.
+    Radiance writes it on its first start and keeps yours after that.
+  - Comes with Greeneye Loader 1.2.5: installs with Vortex (Enshrouded extension 0.4.1 or newer)
+    and runs on Linux (Steam Deck, Proton) as dinput8.dll: see greeneye\linux\LINUX.txt. Nothing
+    changes on Windows.
 1.2.0
   - Area light, on by default: 25 more lights in a grid around you light a whole room or the
     ground all around, the way the map's 3D view lights a room. It follows Brightness (from a

@@ -122,7 +122,7 @@ def menu():
     wordmark(im, x=im.width - 400, y=im.height - 160)
     # (1.1.0 shot, 2026-11-22; targets in this crop's pixels: the panel's right edge is at x 972, its rows at
     # y 146, 229, 311, 394)
-    callout(im, 1060, 40, "Shift + F8 opens the menu", "F8 turns the light on or off; both can be rebound", size=38)
+    callout(im, 1060, 40, "Alt + F8 opens the menu", "F8 turns the light on or off; both can be rebound", size=38)
     callout(im, 1060, 200, "Brightness and Range", "up to three times a torch, up to 300 m", target=(945, 270), size=36)
     callout(im, 1060, 340, "Nine colors", "more with Color= in radiance.ini", target=(935, 394), size=36)
     callout(im, 1060, 480, "Use the mouse", "Esc or Close when done", size=36)
@@ -154,7 +154,7 @@ def menu120():
     Brightness 328, Range 392, Height 457, Color 516; the panel's right edge at x 715."""
     im = load("10-menu-area", (40, 220, 1570, 1130))
     wordmark(im, x=im.width - 400, y=im.height - 160)
-    callout(im, 790, 30, "Shift + F8 opens the menu", "F8 turns the light on or off; both can be rebound", size=36)
+    callout(im, 790, 30, "Alt + F8 opens the menu", "F8 turns the light on or off; both can be rebound", size=36)
     callout(im, 790, 150, "Dusk to dawn", "on at dusk, off once it's light again", target=(728, 200), size=34)
     callout(im, 790, 265, "Area light", "lights the whole room around you", target=(728, 268), size=34)
     callout(im, 790, 380, "Height", "up to 10 m: a big room lights more evenly", target=(728, 457), size=34)

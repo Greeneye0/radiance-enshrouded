@@ -10,6 +10,7 @@
 //     own name lists,
 //   - the effect's parameters by their names' hashes (light_intensity, light_radius, light_color...).
 // If any of it is missing the mod stays off and says so in the loader's log.
+#include "default_ini.h"
 #include "greeneye.h"
 #include "input_binds.h"
 #include "hidden_chat.h"
@@ -30,7 +31,7 @@
 
 namespace {
 
-constexpr char kVersion[] = "1.2.0";
+constexpr char kVersion[] = "1.2.1";
 
 // ---- the game's types (reflected: keen::RenderLight 28 bytes, keen::WorldTransform 56 bytes) ----
 #pragma pack(push, 4)
@@ -1058,6 +1059,7 @@ GREENEYE_MOD_START {
 
     if (host->modDir) {
         g_ini = std::wstring(host->modDir) + L"radiance.ini";
+        if (default_ini::WriteIfMissing(g_ini)) Log("radiance.ini was missing; wrote the defaults");
 #ifdef RADIANCE_DEV
         g_vfxRequest = std::wstring(host->modDir) + L"vfxdump";
         g_vfxOut = std::wstring(host->modDir) + L"vfxdump.txt";
