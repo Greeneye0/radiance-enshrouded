@@ -50,30 +50,11 @@ constexpr size_t kOptionChoice = 0x30, kOptionChoiceLabel = 0x08, kOptionCount =
 // game, so the panel takes its rows' entries out again. The panel writes that count byte, so both places are read
 // from the game's code (0x32e30 / 0x332b0 on 2026-11-04, 0x18 lower in October) and must agree, or the game's
 // rows are not used.
-size_t kHintList = 0, kHintCount = 0;
-bool ReadHintList() {
-    int32_t list = -1, count[2] = {-1, -2}, entry = -1;
-    // 16 entries of the game's hint entry: 0x48 bytes up to 11-04, 0x50 since the 2026-12-01 patch, read from the
-    // hint bar's loop over them (inc rsi; add r14, size; cmp rsi, [r12+8]).
-    if (const uint8_t* site = code::Unique("48 FF C6 49 83 C6 ?? 49 3B 74 24 08")) entry = site[6];
-    if (const uint8_t* site = code::Unique("8D ?? ?? ?? ?? ?? 48 05 ?? ?? 01 00 4C 89")) memcpy(&list, site + 2, 4);
-    if (const uint8_t* site = code::Unique("8D 86 ?? ?? ?? ?? 4D 85 FF 48 0F 45 C8")) memcpy(&count[0], site + 2, 4);
-    if (const uint8_t* site = code::Unique("8D 81 ?? ?? ?? ?? 48 0F 45 D0 44 88 2A")) memcpy(&count[1], site + 2, 4);
-    if (list <= 0 || entry < 0x40 || entry > 0x80 || count[0] != count[1] || count[0] != list + 16 * entry) {
-        ++code::stats.missing;
-        Log("layout: the key-hint list was not found in the game's code (list 0x%x, count 0x%x / 0x%x, entry 0x%x)", list,
-            count[0], count[1], entry);
-        return false;
-    }
-    kHintList = size_t(list), kHintCount = size_t(16 * entry);
-    code::stats.found += 4;
-    if (kHintList != 0x32e30) ++code::stats.moved, Log("layout: the key-hint list is at 0x%zx in this build (was 0x32e30)", kHintList);
-    return true;
-}
+size_t kHintList = 0, kHintCount = 0; // from the layout table (both read from the game's code and checked against each other)
 uint8_t* HintCount() {
     uint8_t* ui = nullptr;
     void* first = nullptr;
-    if (!kHintList || !root || !*root || !Peek(*root, 0xd0, ui) || !ui || !Peek(ui, 0, first) || !first) return nullptr;
+    if (!kHintList || !root || !*root || !Peek(*root, R.rootOwner, ui) || !ui || !Peek(ui, 0, first) || !first) return nullptr;
     uint8_t count = 0;
     return Peek(ui, kHintList + kHintCount, count) && count <= 16 ? ui + kHintList + kHintCount : nullptr;
 }
@@ -125,7 +106,7 @@ void Styled(float x, float y, float w, float h, const std::string& value, uint8_
         if (auto* handle = Field<uint8_t*>(buffer, 8)) Field<uint16_t>(handle, 0x6c) = align, Field<uint64_t>(handle, 0x90) = Pack(1.0f, 0.0f);
     buffer[0x3d] = 1;
     uint32_t rgba = 0xffffffffu;
-    memcpy(&rgba, bundle + style + 0x2c, 4); // UiCharacterStyle.color
+    memcpy(&rgba, bundle + style + R.styleColour, 4); // UiCharacterStyle.color
     Field<uint32_t>(buffer, 0xb0) = rgba;
     Field<float>(buffer, 0xb4) = alpha;
     endLabel(buffer);
@@ -181,35 +162,7 @@ const float kSliderFactor = 1.0f - (kTrackStart * kRowW - kStartInset) / kRowW;
 // next to the panel's own 300%, 155 m and 1.5 m). Read from doSettingSlider's switch on +0x4c at Init: the case that
 // loads the text (movups xmm0, [r14+0x58]) right after the switch's jmp rcx; its number is its table index plus the
 // bias the switch takes off first (add eax, -2 / dec eax).
-uint32_t textFormat = 2;
-uint32_t ReadTextFormat(const GreeneyeHost* host) {
-    auto* fn = reinterpret_cast<const uint8_t*>(slider);
-    if (!fn) return 0;
-    uint8_t code[0x2400]{};
-    host->read(fn, code, sizeof(code));
-    static const uint8_t site[] = {0xFF, 0xE1, 0x41, 0x0F, 0x10, 0x46, 0x58}; // jmp rcx; movups xmm0, [r14+0x58]
-    size_t siteAt = 0;
-    int found = 0;
-    for (size_t i = 48; i + sizeof(site) <= sizeof(code); ++i)
-        if (!memcmp(code + i, site, sizeof(site))) siteAt = i, ++found;
-    if (found != 1) return 0;
-    int bias = -1;
-    int32_t table = 0;
-    for (size_t i = siteAt - 48; i < siteAt; ++i) {
-        if (code[i] == 0x83 && code[i + 1] == 0xC0) bias = -static_cast<int8_t>(code[i + 2]); // add eax, -n
-        if (code[i] == 0xFF && code[i + 1] == 0xC8) bias = 1;                                  // dec eax
-        if (code[i] == 0x8B && code[i + 1] == 0x8C && code[i + 2] == 0x82) memcpy(&table, code + i + 3, 4);
-    }
-    if (bias < 0 || bias > 4 || table <= 0) return 0;
-    auto* base = reinterpret_cast<const uint8_t*>(GetModuleHandleW(nullptr));
-    const uint8_t* target = fn + siteAt + 2; // the movups
-    for (int k = 0; k < 8; ++k) {
-        int32_t entry = 0;
-        host->read(base + table + 4 * k, &entry, 4);
-        if (base + entry == target) return static_cast<uint32_t>(k + bias);
-    }
-    return 0;
-}
+uint32_t textFormat = 0; // from the layout table (the slider's own switch)
 
 void SliderRow(uint8_t* config, const std::string& label, float low, float high, const char* value) {
     memset(config, 0, 0x100);
@@ -337,82 +290,25 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
     }
 }
 
-template <class T> bool BindFn(const GreeneyeHost* host, T& out, const char* pattern) {
-    out = reinterpret_cast<T>(host->find(pattern, nullptr));
-    return out != nullptr;
-}
-
-bool Init(const GreeneyeHost* host) {
-    bool ok = true;
-    ok &= BindFn(host, slider, "40 55 53 56 57 41 55 41 56 48 8D AC 24 ?? FA FF FF 48 81 EC ?? 06 00 00");
-    // doSettingOptionWidget<bool>: its prologue is shared by every copy, so it is found through a Settings screen's
-    // call of it (the flag stores after the call tell that one from the others), as Auto Loot finds it.
-    if (uint8_t* call = host->find("48 8D 8D ?? ?? 00 00 E8 ?? ?? ?? ?? 0F B6 8D ?? ?? 00 00 44 0A ?? 8B C1 80 E1 01 D1 E8 24 01 41 88 4E 15", nullptr)) {
-        int32_t rel = 0;
-        host->read(call + 8, &rel, 4);
-        option = reinterpret_cast<OptionFn>(call + 12 + rel);
-    } else ok = false;
-    ok &= BindFn(host, nineSlice, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 20 57 48 83 EC 30 48 8B F2");
-    ok &= BindFn(host, uiCtx, "48 8B 05 ?? ?? ?? ?? C3 CC CC CC CC CC CC CC CC 4C 8B 41 28");
-    ok &= BindFn(host, image,
-                 "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 60 41 0F 10 10 33 C0 C7 44 24 30 97 69 E8 F9 48 89 44 24 34 48 8B D9 49 8B 48 08 "
-                 "48 8B FA 89 44 24 3C 66 48 0F 7E D0 48 0B C8 0F 10 44 24 30 0F 11 54 24 40 0F 11 44 24 50 75 ?? 48 83 C3 10 EB ?? 48 8B 43 "
-                 "10 48 8D 54 24 40 48 83 C3 10 45 33 C0");
-    const char* B = "keen::FbUiBundle";
-    at.boxBackground = reflect::Offset(B, "keen::FbUiFancyBox", "backgroundShape");
-    at.boxFrame = reflect::Offset(B, "keen::FbUiFancyBox", "frame");
-    at.boxFrameColour = reflect::Offset(B, "keen::FbUiFancyBox", "frameColor");
-    at.boxBackgroundColour = reflect::Offset(B, "keen::FbUiFancyBox", "backgroundColor");
-    at.heading = reflect::Offset(B, "keen::FbUiMenuCharacterStyles", "header1");
-    const int64_t button = reflect::Offset(B, "keen::FbUiMenuButton", "standaloneSmall");
-    const char* T = "keen::FbUiMenuButtonTextures";
-    const int64_t bg = reflect::Offset(T, T, "background"), glow = reflect::Offset(T, T, "backGlow"), orn = reflect::Offset(T, T, "ornament");
-    if (button >= 0 && bg >= 0) at.buttonBackground = button + bg;
-    if (button >= 0 && glow >= 0) at.buttonGlow = button + glow;
-    if (button >= 0 && orn >= 0) at.buttonOrnament = button + orn;
-    at.buttonOrnamentTint = reflect::Offset(B, "keen::FbUiMenuButton", "ornamentTint");
-    at.buttonLabel = reflect::Offset(B, "keen::FbUiMenuButton", "labelStyle");
-    at.highlightColour = reflect::Offset(B, "keen::FbUiMenu", "basicWidgetColorHighlighted");
-    at.gradient = reflect::Offset(B, "keen::FbUiGradients", "alphaToLeftRight");
-    at.separator = reflect::Offset(B, "keen::FbUiPrimitives", "separatorLineHorizontal");
-    at.nineSliceBorder = reflect::Offset("keen::UiNineSliceTexture", "keen::UiNineSliceTexture", "border");
-    at.rowBackground = reflect::Offset(B, "keen::FbUiMenu", "basicWidgetBackground");
-    at.rowColour = reflect::Offset(B, "keen::FbUiMenu", "basicWidgetColor");
-    at.outline = reflect::Offset(B, "keen::FbUiMenu", "basicWidgetHighlightOutline");
-    // The widgets' settings structs are not reflected: each function must still read the fields the panel fills in
-    // (instructions checked on the 10-20 to 11-04 builds), or the panel draws without it.
-    ok = ok && code::Uses("doSettingSlider", reinterpret_cast<void*>(slider),
-                          {"F3 41 0F 10 4E 34", "41 0F B6 4E 38", "41 38 7E 3D", "41 8B 46 40", "F3 41 0F 59 4E 44", "41 38 4E 48",
-                           "41 8B 46 4C", "41 0F 10 46 58"});
-    ok = ok && code::Uses("doSettingOptionWidget", reinterpret_cast<void*>(option),
-                          {"44 0F B6 ?? 00 0C 00 00", "80 BF 3C 0C 00 00 00"});
-    ok = ok && ReadHintList();
-    // the slider's text format (2 up to 11-04, 1 since 12-01): without it the slider would print its own number
-    if (const uint32_t format = ReadTextFormat(host)) textFormat = format;
-    else ok = false;
-    // optional: without them the box and Close are drawn from the bundle's pieces
-    BindFn(host, fancyBox, "48 8B C4 55 41 56 48 8D A8 B8 FE FF FF 48 81 EC 38 02 00 00 48 89 58 20");
-    // doButton: its prologue up to the 11-04 build, then the 2026-12-01 one (same settings fields: +0x09..+0x0c flags,
-    // +0x10, +0x1c, +0x30..+0x54, label as the second argument; only the compare encoding changed, "cmp [rbx+n], dil").
-    const bool oldButton = BindFn(host, doButton, "48 8B C4 48 89 58 18 55 56 57 48 8D A8 08 FD FF FF 48 81 EC E0 03 00 00");
-    if (!oldButton)
-        BindFn(host, doButton, "48 8B C4 55 53 48 8D A8 ?? ?? FF FF 48 81 EC ?? ?? 00 00 48 89 70 18 48 8B D9 48 89 78 20 48 8B F2");
-    if (fancyBox && !code::Uses("the dialog frame", reinterpret_cast<void*>(fancyBox),
-                                {"F3 0F 10 46 04", "80 7E 60 00", "40 38 BE 98 00 00 00", "40 38 BE B4 00 00 00"}))
-        fancyBox = nullptr;
-    if (doButton && !(oldButton ? code::Uses("the dialog button", reinterpret_cast<void*>(doButton),
-                                             {"80 7B 09 00", "80 7B 0A 00", "80 7B 0B 00", "8B 4B 0C", "48 8D 53 1C"})
-                                : code::Uses("the dialog button", reinterpret_cast<void*>(doButton),
-                                             {"40 38 7B 09", "40 38 7B 0A", "40 38 7B 0B", "40 38 7B 0C", "48 8D 53 1C", "8B 4B 10"})))
-        doButton = nullptr;
-    const int64_t needed[] = {at.boxBackground, at.boxFrame, at.boxFrameColour, at.boxBackgroundColour, at.heading, at.buttonBackground,
-                              at.buttonLabel, at.highlightColour, at.gradient, at.separator, at.nineSliceBorder, at.rowBackground,
-                              at.rowColour, at.outline};
-    for (int64_t v : needed) ok = ok && v >= 0;
-    ready = ok;
+// All from the layout table; ready only when every part the panel uses was found.
+bool Init() {
+    slider = reinterpret_cast<SliderFn>(R.slider);
+    option = reinterpret_cast<OptionFn>(R.option);
+    nineSlice = reinterpret_cast<NineSliceFn>(R.nineSlice);
+    uiCtx = reinterpret_cast<UiCtxFn>(R.uiCtx);
+    image = reinterpret_cast<ImageFn>(R.image);
+    fancyBox = R.frame ? reinterpret_cast<FancyBoxFn>(R.fancyBox) : nullptr;
+    doButton = R.button ? reinterpret_cast<ButtonFn>(R.doButton) : nullptr;
+    at = {int64_t(R.boxBackground), int64_t(R.boxFrame), int64_t(R.boxFrameColour), int64_t(R.boxBackgroundColour), int64_t(R.heading),
+          int64_t(R.buttonBackground), int64_t(R.buttonGlow), int64_t(R.buttonOrnament), int64_t(R.buttonOrnamentTint), int64_t(R.buttonLabel),
+          int64_t(R.highlightColour), int64_t(R.gradient), int64_t(R.separator), int64_t(R.nineSliceBorder), int64_t(R.rowBackground),
+          int64_t(R.rowColour), int64_t(R.outline)};
+    kHintList = R.hintList, kHintCount = R.hintCount;
+    textFormat = R.textFormat;
+    ready = R.native;
     Log("menu: %s (slider %p, text format %u, option %p, dialog frame %p, button %p)",
-        ok ? "the game's own Settings widgets" : "own drawing (the game's widgets were not all found)", slider, textFormat, option, fancyBox, doButton);
-    return ok;
+        ready ? "the game's own Settings widgets" : "own drawing (the game's widgets were not all found)", slider, textFormat, option, fancyBox, doButton);
+    return ready;
 }
 
 } // namespace native

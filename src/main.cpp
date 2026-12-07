@@ -9,12 +9,14 @@
 //     and its "is this the local player" call (redirected), the component's place in the row from the system's
 //     own name lists,
 //   - the effect's parameters by their names' hashes (light_intensity, light_radius, light_color...).
-// If any of it is missing the mod stays off and says so in the loader's log.
+// All of it is in the layout table (layout_table.cpp), which the patch simulator replays offline against every game
+// build (tools/patchsim). A value it cannot find is missing, never a stale number: the features that need it switch
+// off and the loader's log says which.
+#include "layout_table.h"
 #include "default_ini.h"
 #include "greeneye.h"
 #include "input_binds.h"
 #include "hidden_chat.h"
-#include "reflect.h"
 #include "strings.h"
 #include <windows.h>
 #include <algorithm>
@@ -56,47 +58,6 @@ using StageFn = void (*)(void* renderer);
 using NextFn = bool (*)(void* system, void** row, size_t size);
 using IsLocalFn = bool (*)(uint32_t entity, void* localPlayerData);
 
-// The effect system (RVAs of the 2026-11-04 build; Auto Loot's flames and Town Portals' far view use the same calls).
-// create (0x197de0): (out handle, manager, effect GUID, transform, settings: 64 parameter bytes, +0x40 "use these").
-constexpr char kFxCreateSig[] = "48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 48 8B 6A 08 48 8B FA 48 8B 52 28 49 8B "
-                                "F1 4D 8B D8 4C 8B F1";
-constexpr char kFxDestroySig[] = "85 D2 0F 84 ?? ?? ?? ?? 48 8B C4 56 57 48 81 EC E8 00 00 00 48 8B 71 08 48 8B F9 0F B7 CA 48 3B 4F 58 "
-                                 "0F 83 ?? ?? ?? ?? 48 89 58 08";
-constexpr char kFxMoveSig[] = "48 83 EC 28 4D 8B C8 4C 8B D1 85 D2 0F 84 ?? ?? ?? ?? 44 0F B7 C2 4C 3B 41 58 0F 83 ?? ?? ?? ?? 4B 8D 0C "
-                              "40 4D 8B 42 50 48 C1 E1 06";
-constexpr char kFxParametersSig[] = "85 D2 0F 84 ?? ?? ?? ?? 48 89 74 24 20 57 48 83 EC 20 48 8B F9 49 8B F0 0F B7 CA 48 3B 4F 58 0F 83 "
-                                    "?? ?? ?? ?? 48 89 5C 24 30 48 8D 1C 49 48 C1 E3 06 48 03 5F 50";
-// The effect lookup by GUID (0x1a0200), called by create; its code names the loaded-effect table's fields.
-constexpr char kFxLookupSig[] = "40 57 48 83 EC 20 4C 8B 5A 08 48 8B FA 4C 8B 12 49 8B C3 49 0B C2 4C 8B C9 0F 84 ?? ?? ?? ?? 83 B9 ?? ?? "
-                                "00 00 00 48 89 5C 24 30 48 8B 99 ?? ?? 00 00";
-// Bytes checked at fixed places inside create and the lookup; a displacement read from the game follows some of them.
-struct Guard {
-    size_t at;
-    uint8_t bytes[5];
-    size_t count;
-};
-constexpr Guard kCreateGuards[] = {
-    {0xCF, {0x0F, 0x11, 0x43, 0x18}, 4},        // the transform goes to entry + 0x18
-    {0x10A, {0xE8}, 1},                         // call lookup
-    {0x118, {0x48, 0x8B, 0x85}, 3},             // records = [system + disp]
-    {0x123, {0x80, 0x7E, 0x40, 0x00}, 4},       // settings + 0x40: use these parameters
-    {0x127, {0x48, 0x8B, 0x54, 0x01, 0x10}, 5}, // the resource at record + 0x10
-    {0x131, {0x0F, 0x11, 0x43, 0x74}, 4},       // parameters at entry + 0x74
-    {0x15A, {0x0F, 0x10, 0x42, 0x74}, 4},       // the resource's defaults at + 0x74
-};
-constexpr Guard kLookupGuards[] = {
-    {0x2B, {0x48, 0x8B, 0x99}, 3}, // capacity = [system + disp]
-    {0x42, {0x4C, 0x8B, 0xB1}, 3}, // bitmap
-    {0x6E, {0x49, 0x8B, 0xB1}, 3}, // keys
-    {0xCF, {0x49, 0x8B, 0x81}, 3}, // values
-    {0xE5, {0x49, 0x8B, 0xB9}, 3}, // records
-};
-// The frame's staging call (mov rcx, r12; call stage; cmp qword [r12+0xa38], 0): also the map mod's and Find's.
-constexpr char kStageSig[] = "49 8B CC E8 ?? ?? ?? ?? 49 83 BC 24 38 0A 00 00 00 74";
-// The ECS row iterator (map mod: g_next) and the one-compare "entity is the local player" function.
-constexpr char kNextSig[] = "40 57 48 83 EC 20 4C 8B 01 48 8B FA 8B 41 08 4C 8B C9 49 3B 80 ?? 08 00 00";
-constexpr char kIsLocalSig[] = "39 4A 04 0F 94 C0 C3";
-constexpr char kSystem[] = "player_camera_transform";
 
 // ---- settings -------------------------------------------------------------------------------------------------
 // The defaults are a held Wax Torch: its effect runs with light_intensity 15 and light_radius 45; its colour is built
@@ -134,7 +95,7 @@ void Log(const char* format, ...) {
     if (auto* host = greeneye::Host()) host->log(line);
 }
 
-#include "code.h"
+using rad_layout::R;
 
 bool ParseSwitch(const wchar_t* text, bool fallback) {
     while (*text == L' ' || *text == L'\t') ++text;
@@ -367,29 +328,22 @@ struct Layout {
     uint32_t capacity = 0, bitmap = 0, keys = 0, values = 0; // effect system: the loaded-effect table
     uint32_t records = 0;                                    // effect system: 0xC0 records, the resource at +0x10
 } g_layout;
-// Fixed by the signatures (the bytes that use them are part of what is matched or checked at start):
-constexpr size_t kManagerSystem = 8, kManagerFree = 0x28, kManagerEntries = 0x50, kManagerEntryCount = 0x58;
-constexpr size_t kEntrySize = 0xC0, kEntryHandle = 8, kRecordSize = 0xC0, kRecordResource = 0x10;
+// From the layout table at start (the effect functions' own code; see layout_table.cpp).
+size_t kManagerSystem = 0, kManagerFree = 0, kManagerEntries = 0, kManagerEntryCount = 0;
+size_t kEntrySize = 0, kEntryHandle = 0, kRecordSize = 0, kRecordResource = 0;
 // keen::VfxResource fields, by name from the game's reflection at start (these were their places on 2026-11-04);
 // a parameter description (keen::VfxUserEffectParameterDescription) is {nameHash, typeId, dataRange}.
-size_t kResourceParticles = 0x14, kResourceParameters = 0x6c, kResourceDefaults = 0x74;
-size_t kDescriptionSize = 12, kDescriptionType = 4, kDescriptionRange = 8;
-constexpr size_t kParameterBytes = 64; // keen::VfxUserEffectParameterDataBlock, checked at start
-bool ReadResourceLayout() {
-    const char* R = "keen::VfxResource";
-    const char* D = "keen::VfxUserEffectParameterDescription";
-    kResourceParticles = size_t(code::Field(R, "particles", 0x14));
-    kResourceParameters = size_t(code::Field(R, "parameters", 0x6c));
-    kResourceDefaults = size_t(code::Field(R, "defaultParameterData", 0x74));
-    kDescriptionType = size_t(code::Field(D, "typeId", 4));
-    kDescriptionRange = size_t(code::Field(D, "dataRange", 8));
-    const int64_t size = reflect::Size(D), block = reflect::Size("keen::VfxUserEffectParameterDataBlock");
-    if (size > 0) kDescriptionSize = size_t(size);
-    if (block > 0 && block != int64_t(kParameterBytes)) {
-        Log("layout: an effect's parameter block is %lld bytes in this build (64 expected); the light stays off", block);
-        return false;
-    }
-    return true;
+size_t kResourceParticles = 0, kResourceParameters = 0, kResourceDefaults = 0;
+size_t kDescriptionSize = 0, kDescriptionType = 0, kDescriptionRange = 0;
+constexpr size_t kParameterBytes = 64; // keen::VfxUserEffectParameterDataBlock, checked by the layout table
+void ReadLayout() {
+    g_layout = {uint32_t(R.manager), uint32_t(R.capacity), uint32_t(R.bitmap), uint32_t(R.keys), uint32_t(R.values), uint32_t(R.records)};
+    kManagerSystem = R.managerSystem, kManagerFree = R.managerFree, kManagerEntries = R.managerEntries;
+    kManagerEntryCount = R.managerEntryCount, kEntrySize = R.entrySize, kEntryHandle = R.entryHandle;
+    kRecordSize = R.recordSize, kRecordResource = R.recordResource;
+    kResourceParticles = R.resourceParticles, kResourceParameters = R.resourceParameters, kResourceDefaults = R.resourceDefaults;
+    kDescriptionSize = R.descriptionSize, kDescriptionType = R.descriptionType, kDescriptionRange = R.descriptionRange;
+    g_transformSlot = R.transformSlot;
 }
 
 constexpr uint32_t Fnv(const char* text) {
@@ -509,31 +463,27 @@ void SyncTick() {
 // sunset (the Dawn and Dusk the map mod's minimap clock shows: 45 game minutes either side). Only at those two moments
 // (and once on entering a world), so F8 and the menu still turn it on or off in between.
 //
-// The clock: the game client's pointer to its Daytime (game client + 0x466ff0 on 2026-11-04, the map mod's place; the
-// code reaches it through a lookup, so it is not read from the code): +0x28 sunrise, +0x30 sunset, +0x48 now, all in
-// nanoseconds into the day. The place moves with the client's player handle, which is read from the code; every value
-// is checked, and anything odd leaves the light alone.
+// The clock: the game client's pointer to its Daytime (game client + 0x4671e0 up to 11-04, + 0x46a7f0 since 12-01; read
+// from the game's code by the layout table): +0x28 sunrise, +0x30 sunset, +0x48 now, all in nanoseconds into the day.
+// Every value is checked, and anything odd leaves the light alone.
 namespace dusk {
 size_t clockAt = 0;
 bool Init() {
-    const size_t handle = code::FromCode("ClientPlayer", "39 BF ?? ?? ?? ?? 75 ?? 4C 39 7C 24 58", 2,
-                                         "8D 8F ?? ?? ?? ?? E8 ?? ?? ?? ?? 89 43 10", 2, 0x466b44);
-    clockAt = 0x466ff0 + handle - 0x466b44;
-    return true;
+    clockAt = R.dusk ? size_t(R.daytime) : 0;
+    return clockAt != 0;
 }
 constexpr int64_t kDay = 86400000000000LL, kTwilight = 45LL * 60 * 1000000000LL;
 // 1 night (dusk to the end of dawn), 0 day, -1 unreadable
 char why[200] = "";
 int Night(void* uiClient) {
     if (!uiClient || !clockAt) return sprintf_s(why, "no UI client (%p) or place (0x%zx)", uiClient, clockAt), -1;
-    // (the map mod reads it from the game client or, failing that, the UI client; whichever holds a clock that makes sense)
-    uint8_t* const bases[2] = {hiddenchat::GameClient(static_cast<uint8_t*>(uiClient)), static_cast<uint8_t*>(uiClient)};
+    uint8_t* const bases[1] = {hiddenchat::GameClient(static_cast<uint8_t*>(uiClient))};
     int64_t now = 0, sunrise = 0, sunset = 0;
     bool ok = false;
     for (uint8_t* base : bases) {
         uint8_t* daytime = nullptr;
-        if (!base || !Peek(base, clockAt, daytime) || !daytime || !Peek(daytime, 0x48, now) || !Peek(daytime, 0x28, sunrise) ||
-            !Peek(daytime, 0x30, sunset)) {
+        if (!base || !Peek(base, clockAt, daytime) || !daytime || !Peek(daytime, R.dayNow, now) || !Peek(daytime, R.daySunrise, sunrise) ||
+            !Peek(daytime, R.daySunset, sunset)) {
             sprintf_s(why, "base %p, clock %p (+0x%zx) unreadable", base, daytime, clockAt);
             continue;
         }
@@ -868,111 +818,6 @@ void StageHook(void* renderer) {
     g_stage(renderer);
 }
 
-// ---- finding the game's code ----------------------------------------------------------------------------------
-bool Section(const char* name, uint8_t*& start, size_t& size) {
-    auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    auto* sec = IMAGE_FIRST_SECTION(nt);
-    for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
-        if (std::memcmp(sec->Name, name, strlen(name)) != 0) continue;
-        start = base + sec->VirtualAddress;
-        size = sec->Misc.VirtualSize;
-        return true;
-    }
-    return false;
-}
-
-// The start of the function that contains code (any of its chunks), from the exe's unwind table.
-uint8_t* FunctionStart(const uint8_t* code) {
-    DWORD64 image = 0;
-    const RUNTIME_FUNCTION* fn = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(code), &image, nullptr);
-    for (int guard = 0; fn && guard < 16; ++guard) {
-        auto* unwind = reinterpret_cast<const uint8_t*>(image + fn->UnwindInfoAddress);
-        if (!(unwind[0] >> 3 & 0x4)) return reinterpret_cast<uint8_t*>(image + fn->BeginAddress); // no UNW_FLAG_CHAININFO
-        fn = reinterpret_cast<const RUNTIME_FUNCTION*>(unwind + 4 + ((unwind[2] + 1) & ~1u) * 2);
-    }
-    return nullptr;
-}
-
-// The ECS system's descriptor in .rdata ({name, length}, function at +0x10, component name lists from +0x38):
-// its function, and RenderTransform's place among the components it reads (the row holds the system first).
-bool FindSystem(uint8_t*& function, unsigned& transformSlot) {
-    uint8_t *rdata, *text;
-    size_t rdataSize, textSize;
-    if (!Section(".rdata", rdata, rdataSize) || !Section(".text", text, textSize)) return false;
-    auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
-    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    const size_t image = nt->OptionalHeader.SizeOfImage;
-    auto inImage = [&](const void* p, size_t n) {
-        const auto at = reinterpret_cast<uintptr_t>(p), from = reinterpret_cast<uintptr_t>(base);
-        return at >= from && at - from <= image - n;
-    };
-    auto named = [&](const Field& f, const char* name) {
-        return f.length == strlen(name) && inImage(f.text, f.length) && std::memcmp(f.text, name, f.length) == 0;
-    };
-    int found = 0;
-    for (size_t off = 0; off + 0x48 <= rdataSize; off += 8) {
-        const uint8_t* p = rdata + off;
-        if (!named(At<Field>(p, 0), kSystem)) continue;
-        auto* fn = At<uint8_t*>(p, 0x10);
-        if (fn < text || fn >= text + textSize) continue;
-        const Span reads = At<Span>(p, 0x38);
-        if (reads.count == 0 || reads.count > 32 || !inImage(reads.data, reads.count * sizeof(Field))) continue;
-        for (unsigned i = 0; i < reads.count; ++i) {
-            if (!named(At<Field>(reads.data, i * sizeof(Field)), "RenderTransform")) continue;
-            if (found++ && (function != fn || transformSlot != 1 + i)) return false; // two different definitions
-            function = fn;
-            transformSlot = 1 + i;
-        }
-    }
-    return found > 0;
-}
-
-// Every "call rel32" to target from inside the function at owner (as the code was before any hook).
-std::vector<uint8_t*> CallsFrom(const std::vector<uint8_t>& code, uint8_t* text, const uint8_t* owner, const uint8_t* target) {
-    std::vector<uint8_t*> calls;
-    for (size_t i = 0; i + 5 <= code.size(); ++i) {
-        if (code[i] != 0xE8) continue;
-        int32_t d;
-        std::memcpy(&d, &code[i + 1], 4);
-        if (text + i + 5 + d == target && FunctionStart(text + i) == owner) calls.push_back(text + i);
-    }
-    return calls;
-}
-
-// Every "call rel32" to target in the game's code, with the bytes in front of it.
-uint32_t ManagerOffset(const std::vector<uint8_t>& code, uint8_t* text, const uint8_t* destroy) {
-    // the renderer's own "stop this effect": mov rcx, [reg + disp32]; mov edx, reg; call destroy
-    uint32_t found = 0;
-    for (size_t i = 9; i + 5 <= code.size(); ++i) {
-        if (code[i] != 0xE8) continue;
-        int32_t d;
-        std::memcpy(&d, &code[i + 1], 4);
-        if (text + i + 5 + d != destroy) continue;
-        const uint8_t* p = &code[i - 9];
-        if ((p[0] & 0xFB) != 0x48 || p[1] != 0x8B || (p[2] & 0xF8) != 0x88 || p[7] != 0x8B) continue;
-        uint32_t disp;
-        std::memcpy(&disp, p + 3, 4);
-        if (found && found != disp) return 0;
-        found = disp;
-    }
-    return found;
-}
-
-bool Guards(const GreeneyeHost* host, const uint8_t* at, const Guard* guards, size_t count) {
-    for (size_t i = 0; i < count; ++i) {
-        uint8_t bytes[5];
-        host->read(at + guards[i].at, bytes, guards[i].count);
-        if (std::memcmp(bytes, guards[i].bytes, guards[i].count) != 0) return false;
-    }
-    return true;
-}
-uint32_t Displacement(const GreeneyeHost* host, const uint8_t* at) {
-    uint32_t value = 0;
-    host->read(at + 3, &value, 4);
-    return value;
-}
-
 bool Prepare() {
     g_off.store(true); // the next frame stops the light; the new generation starts its own
     menu::Shutdown();
@@ -997,65 +842,24 @@ GREENEYE_MOD_START {
     if (host->side != kGreeneyeClient) return false; // the server has nothing to light
     if (!greeneye::ClaimProcess(L"Radiance", host)) return false;
 
-    uint8_t* create = host->find(kFxCreateSig, nullptr);
-    uint8_t* destroy = host->find(kFxDestroySig, nullptr);
-    uint8_t* move = host->find(kFxMoveSig, nullptr);
-    uint8_t* parameters = host->find(kFxParametersSig, nullptr);
-    uint8_t* lookup = host->find(kFxLookupSig, nullptr);
-    uint8_t* stage = host->find(kStageSig, nullptr);
-    uint8_t* next = host->find(kNextSig, nullptr);
-    uint8_t* isLocal = host->find(kIsLocalSig, nullptr);
-    uint8_t* system = nullptr;
-    const bool haveSystem = FindSystem(system, g_transformSlot);
-    if (!create || !destroy || !move || !parameters || !lookup || !stage || !next || !isLocal || !haveSystem) {
-        Log("this game build is not supported (effect create %p, destroy %p, move %p, parameters %p, lookup %p, stage %p, next %p, "
-            "local %p, system %p); no light",
-            create, destroy, move, parameters, lookup, stage, next, isLocal, system);
+    {
+        layout::Table table(layout::GameSource(host, [](const char* line) { Log("%s", line); }), "Radiance");
+        rad_layout::Resolve(table);
+        table.Report();
+    }
+    if (!R.light) {
+        Log("the light's parts were not all found in this game version (the lines above say which); Radiance is off until it is updated");
         return false;
     }
-    int32_t toLookup = 0;
-    host->read(create + 0x10B, &toLookup, 4);
-    if (!Guards(host, create, kCreateGuards, std::size(kCreateGuards)) || !Guards(host, lookup, kLookupGuards, std::size(kLookupGuards)) ||
-        create + 0x10F + toLookup != lookup) {
-        Log("the effect system is laid out differently in this game build; no light");
-        return false;
-    }
-    g_layout.capacity = Displacement(host, lookup + 0x2B);
-    g_layout.bitmap = Displacement(host, lookup + 0x42);
-    g_layout.keys = Displacement(host, lookup + 0x6E);
-    g_layout.values = Displacement(host, lookup + 0xCF);
-    g_layout.records = Displacement(host, lookup + 0xE5);
-
-    uint8_t* text;
-    size_t textSize;
-    if (!Section(".text", text, textSize)) return false;
-    std::vector<uint8_t> image(textSize);
-    host->read(text, image.data(), textSize);
-    g_layout.manager = ManagerOffset(image, text, destroy);
-    const auto nextCalls = CallsFrom(image, text, system, next);
-    const auto localCalls = CallsFrom(image, text, system, isLocal);
-    const uint32_t fields[] = {g_layout.manager, g_layout.capacity, g_layout.bitmap, g_layout.keys, g_layout.values, g_layout.records};
-    bool sane = Displacement(host, create + 0x118) == g_layout.records && g_transformSlot <= 8;
-    for (uint32_t f : fields) sane = sane && f && f < 0x10000;
-    if (!sane) {
-        Log("the effect system reads oddly in this game build (manager +0x%x, table +0x%x +0x%x +0x%x +0x%x, records +0x%x); no light",
-            g_layout.manager, g_layout.capacity, g_layout.bitmap, g_layout.keys, g_layout.values, g_layout.records);
-        return false;
-    }
-    if (nextCalls.empty() || nextCalls.size() > 8 || localCalls.size() != 1) {
-        Log("the camera system reads differently in this game build (%zu row calls, %zu player checks); no light", nextCalls.size(),
-            localCalls.size());
-        return false;
-    }
-
-    if (!ReadResourceLayout()) return false;
+    ReadLayout();
+    hiddenchat::g_uiClientAt = size_t(R.uiClient);
     g_kept = static_cast<Kept*>(host->keep("radiance.effects.2", sizeof(Kept)));
     if (!g_kept) return false;
     g_keptFill = static_cast<KeptFill*>(host->keep("radiance.fill.2", sizeof(KeptFill)));
-    g_fxCreate = reinterpret_cast<FxCreateFn>(create);
-    g_fxDestroy = reinterpret_cast<FxDestroyFn>(destroy);
-    g_fxMove = reinterpret_cast<FxMoveFn>(move);
-    g_fxParameters = reinterpret_cast<FxParametersFn>(parameters);
+    g_fxCreate = reinterpret_cast<FxCreateFn>(R.fxCreate);
+    g_fxDestroy = reinterpret_cast<FxDestroyFn>(R.fxDestroy);
+    g_fxMove = reinterpret_cast<FxMoveFn>(R.fxMove);
+    g_fxParameters = reinterpret_cast<FxParametersFn>(R.fxParameters);
 
     if (host->modDir) {
         g_ini = std::wstring(host->modDir) + L"radiance.ini";
@@ -1067,7 +871,8 @@ GREENEYE_MOD_START {
         ReadSettings();
     }
 
-    for (uint8_t* call : nextCalls) {
+    for (int i = 0; i < R.nextCallCount; ++i) {
+        uint8_t* call = R.nextCalls[i];
         auto previous = reinterpret_cast<NextFn>(host->redirectCall(call, reinterpret_cast<void*>(&NextHook)));
         if (!previous) {
             Log("could not hook the camera system; no light");
@@ -1075,16 +880,17 @@ GREENEYE_MOD_START {
         }
         g_next = previous;
     }
-    g_isLocal = reinterpret_cast<IsLocalFn>(host->redirectCall(localCalls[0], reinterpret_cast<void*>(&IsLocalHook)));
-    g_stage = reinterpret_cast<StageFn>(host->redirectCall(stage + 3, reinterpret_cast<void*>(&StageHook)));
+    g_isLocal = reinterpret_cast<IsLocalFn>(host->redirectCall(R.localCall, reinterpret_cast<void*>(&IsLocalHook)));
+    g_stage = reinterpret_cast<StageFn>(host->redirectCall(R.stage + 3, reinterpret_cast<void*>(&StageHook)));
     if (!g_isLocal || !g_stage) {
         Log("could not hook the frame; no light");
         return false;
     }
     // optional: without the menu the ini alone sets the light; other players' lights need its frame hook
-    if (menu::Init(host, image, text)) sync::Init(host), dusk::Init();
-    Log("layout: %d game fields and checks read from the game itself (%d moved, %d not found)", code::stats.found, code::stats.moved,
-        code::stats.missing);
+    if (menu::Init(host)) {
+        if (R.share) sync::Init(host);
+        dusk::Init();
+    }
     Log("%s started (effect manager at renderer +0x%x, effect table at +0x%x, player row slot %u)", kVersion, g_layout.manager,
         g_layout.keys, g_transformSlot);
     return true;

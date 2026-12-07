@@ -51,32 +51,32 @@ LabelFn beginLabel{};
 DrawFn drawImage{};
 LocaFn loca{};
 PlayFn nextPlay{};
-void** root = nullptr; // the UI root (G); its +200 is the UI bundle (keen::FbUiBundle)
-constexpr size_t kBundle = 200;
+void** root = nullptr; // the UI root (G); its + kBundle is the UI bundle (keen::FbUiBundle)
+size_t kBundle = 0;    // from the layout table
 bool ready = false;                       // the panel can be drawn and can have the mouse
 std::atomic<bool> faulted{false};         // a fault while drawing: the panel stays closed
 int64_t styleAt = -1, legendaryAt = -1;   // fields of the bundle, by name
 int64_t gameTextAt[text::IdCount];        // the game's own word for an id (a loca key in the bundle), or -1
 int screenPlaying = -1; // keen::HudScreenType InGame, by name
 
-// The UI root's client (as the mods' ui::Client): *(**(G + 0xd0) + 0x38), null outside a world.
+// The UI root's client (as the mods' ui::Client): *(**(G + 0xd0) + 0x38), null outside a world (layout table values).
 uint8_t* UiClient() {
     uint8_t* client = nullptr;
     if (root && *root) {
         uint8_t** ui = nullptr;
         uint8_t* inner = nullptr;
-        if (Peek(*root, 0xd0, ui) && ui && Peek(ui, 0, inner) && inner) Peek(inner, 0x38, client);
+        if (Peek(*root, R.rootOwner, ui) && ui && Peek(ui, 0, inner) && inner) Peek(inner, R.ownerClient, client);
     }
     return client;
 }
 // The HUD screen shown (keen::HudScreenType), -1 when unreadable. The byte's place in the UI client is the one Auto
 // Loot and Quick Deposit read. It only decides when the panel may open and when it closes by itself; a value that
-// makes no sense (a build that moved the byte) is taken as "playing".
-size_t kUiScreen = 0x1cd8; // read from the game's code in Init (the pair Find reads)
+// makes no sense is taken as "playing".
+size_t kUiScreen = 0; // read from the game's code by the layout table (the pair Find reads)
 int Screen() {
     uint8_t* client = UiClient();
     uint8_t screen = 0;
-    return client && Peek(client, kUiScreen, screen) ? screen : -1;
+    return client && kUiScreen && Peek(client, kUiScreen, screen) ? screen : -1;
 }
 bool Playing() {
     const int shown = Screen();
@@ -84,15 +84,16 @@ bool Playing() {
 }
 
 // One of the game's own text fields is being typed in (the chat, a name): its text editor sets a byte of the UI owner,
-// *(G + 0xd0), while it has the keyboard (the byte the map mod reads, PlayKeysFree; 0x2fe70 before the 2026-12-01
-// patch). Or a mod's text box has the keyboard (inp::SomeoneTyping). The hotkeys are off meanwhile: F8 typed in the
-// chat is no toggle.
-constexpr size_t kTextInputFlag = 0x303c8;
+// *(G + 0xd0), while it has the keyboard (the byte the map mod reads, PlayKeysFree; 0x2fe70 up to 11-04, 0x303c8 since
+// 12-01, read from the game's code by the layout table; 0 when not found: then only a mod's box counts). Or a mod's
+// text box has the keyboard (inp::SomeoneTyping). The hotkeys are off meanwhile: F8 typed in the chat is no toggle.
+size_t kTextInputFlag = 0;
 bool GameTextInput() {
     void* owner = nullptr;
     void* vtable = nullptr;
     uint8_t flag = 0;
-    return root && *root && Peek(*root, 0xd0, owner) && owner && Peek(owner, 0, vtable) && vtable && Peek(owner, kTextInputFlag, flag) && flag;
+    return kTextInputFlag && root && *root && Peek(*root, R.rootOwner, owner) && owner && Peek(owner, 0, vtable) && vtable &&
+           Peek(owner, kTextInputFlag, flag) && flag;
 }
 bool Typing() { return GameTextInput() || inp::SomeoneTyping(); }
 
@@ -874,59 +875,33 @@ void Shutdown() {
     RestoreWindowProc();
 }
 
-template <class T> bool Bind(const GreeneyeHost* host, T& out, const char* pattern) {
-    out = reinterpret_cast<T>(host->find(pattern, nullptr));
-    return out != nullptr;
-}
+template <class T> void Take(T& out, uint8_t* at) { out = reinterpret_cast<T>(at); }
 
-// The UI root: every "mov rax, [rip+disp]; mov rcx, [rax+0xd0]" in the game loads the same pointer.
-void** FindRoot(const std::vector<uint8_t>& code, uint8_t* textStart) {
-    static const uint8_t kTail[] = {0x48, 0x8B, 0x88, 0xD0, 0x00, 0x00, 0x00};
-    uint8_t* found = nullptr;
-    int matches = 0;
-    for (size_t i = 0; i + 14 <= code.size(); ++i) {
-        if (code[i] != 0x48 || code[i + 1] != 0x8B || code[i + 2] != 0x05 || memcmp(&code[i + 7], kTail, sizeof(kTail)) != 0) continue;
-        int32_t disp;
-        memcpy(&disp, &code[i + 3], 4);
-        uint8_t* target = textStart + i + 7 + disp;
-        if (found && target != found) return nullptr;
-        found = target;
-        ++matches;
-    }
-    return matches >= 2 ? reinterpret_cast<void**>(found) : nullptr;
-}
-
-// The hotkeys always; the panel when everything it draws with is found.
-bool Init(const GreeneyeHost* host, const std::vector<uint8_t>& image, uint8_t* textStart) {
-    uint8_t* play = host->find("4C 8B DC 55 49 8D AB E8 FD FF FF 48 81 EC 10 03 00 00", nullptr); // doPlayStateUi
+// The hotkeys always; the panel when everything it draws with is found (all from the layout table).
+bool Init(const GreeneyeHost* host) {
+    uint8_t* play = R.hotkeys ? R.play : nullptr; // doPlayStateUi
     if (!play) {
-        Log("the in-game UI pass was not found in this game build; no hotkeys and no menu (the ini still works)");
+        Log("the in-game UI pass, the UI root or the HUD screen was not found in this game version; no hotkeys and no menu (the ini still works)");
         return false;
     }
-    kUiScreen = code::FromCode("UiScreen", "80 BB ?? ?? ?? ?? 30 74 ?? 45 32 F6", 2, "80 BF ?? ?? ?? ?? 01 75 ?? 4D 85 C0", 2, 0x1cd8);
-    bool ok = true;
-    ok &= Bind(host, begin, "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B D9 45 33 C0");
-    ok &= Bind(host, end, "48 89 5C 24 18 48 89 74 24 20 57 48 83 EC 60 80 79 20 00");
-    ok &= Bind(host, setSize, "48 89 54 24 08 0F 57 C0 F3 0F 10 54 24 08");
-    ok &= Bind(host, beginLayer, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 50 48 8B 05 ?? ?? ?? ?? 45 8B D9 44 8B 8C 24 80 00 00 00 41 0F B6 D8");
-    ok &= Bind(host, endLayer, "40 53 48 83 EC 20 48 89 74 24 38 48 8B D9 48 8B 35 ?? ?? ?? ?? 48 89 7C 24 40 48 8B 79 10 48 8B 09 E8");
-    ok &= Bind(host, named, "48 89 5C 24 08 57 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B F9 48 8B DA 45 33 C0 48 8B 52 10 48 8B 48 18 48 89 0F 48 C7 47");
-    ok &= Bind(host, opaque, "40 53 48 83 EC 20 F3 0F 10 0D ?? ?? ?? ?? 48 8B D9 48 8B 49 08 0F 28 C1 0F 14 C1 66 48 0F 7E C2 E8");
-    ok &= Bind(host, beginLabel, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 50 48 8B DA 41 0F B6 F9");
-    ok &= Bind(host, endLabel, "40 55 56 57 48 8D 6C 24 B9 48 81 EC F0 00 00 00 0F 29 BC 24 B0 00 00 00");
-    ok &= Bind(host, drawImage, "4D 8B 09 45 8B 00 E9 ?? ?? ?? ?? CC");
-    root = FindRoot(image, textStart);
-    styleAt = reflect::Offset("keen::FbUiBundle", "keen::FbUiCharacterStyles", "defaultStyle");
-    screenPlaying = static_cast<int>(reflect::EnumValue("keen::HudScreenType", "InGame"));
-    ok = ok && root && styleAt > 0;
+    kUiScreen = R.uiScreen;
+    kTextInputFlag = R.typing ? R.textInput : 0;
+    kBundle = R.rootBundle;
+    const bool ok = R.menu;
+    Take(begin, R.uiBegin), Take(end, R.uiEnd), Take(setSize, R.uiSetSize), Take(beginLayer, R.uiBeginLayer), Take(endLayer, R.uiEndLayer);
+    Take(named, R.uiNamed), Take(opaque, R.uiOpaque), Take(beginLabel, R.uiBeginLabel), Take(endLabel, R.uiEndLabel), Take(drawImage, R.uiDraw);
+    root = R.root;
+    styleAt = ok ? int64_t(R.styleDefault) : -1;
+    screenPlaying = R.screenPlaying;
     // Optional: the game's own words. Without them the menu uses its own table (English until the ini says otherwise).
     for (int64_t& at : gameTextAt) at = -1;
-    if (Bind(host, loca, "48 89 5C 24 10 48 89 74 24 18 55 57 41 55 41 56 41 57 48 8D AC 24 F0 F8 FF FF")) {
-        legendaryAt = reflect::Offset("keen::FbUiBundle", "keen::FbUiLocaRpgTerms", "rarityLegendary");
-        gameTextAt[text::On] = reflect::Offset("keen::FbUiBundle", "keen::FbUiLocaMenuSettings", "settingOn");
-        gameTextAt[text::Off] = reflect::Offset("keen::FbUiBundle", "keen::FbUiLocaMenuSettings", "settingOff");
-        gameTextAt[text::Brightness] = reflect::Offset("keen::FbUiBundle", "keen::FbUiLocaMenuSettings", "brightness");
-        gameTextAt[text::Close] = reflect::Offset("keen::FbUiBundle", "keen::FbUiLocaUiActionLabels", "close");
+    if (R.words) {
+        Take(loca, R.uiLoca);
+        legendaryAt = int64_t(R.wordLegendary);
+        gameTextAt[text::On] = int64_t(R.wordOn);
+        gameTextAt[text::Off] = int64_t(R.wordOff);
+        gameTextAt[text::Brightness] = int64_t(R.wordBrightness);
+        gameTextAt[text::Close] = int64_t(R.wordClose);
     }
     if (!g_ini.empty()) {
         wchar_t value[32]{};
@@ -937,7 +912,7 @@ bool Init(const GreeneyeHost* host, const std::vector<uint8_t>& image, uint8_t* 
     }
     for (int id = 0; id < text::IdCount; ++id) words[id] = text::Get(text::Lang::en, text::Id(id));
     LoadKeys();
-    if (ok) native::Init(host); // optional: without it the panel draws itself
+    if (ok) native::Init(); // optional: without it the panel draws itself
     ready = ok;
     if (!ok)
         Log("the menu's parts were not all found in this game build (root %p, style %lld); the on/off key still works", root, styleAt);

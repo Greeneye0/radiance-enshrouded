@@ -235,6 +235,10 @@ void Reset() {
 }
 
 bool Init(const GreeneyeHost* host) {
+    hiddenchat::g_sendChat = uint8_t(R.sendChat);
+    hiddenchat::g_textLength = size_t(R.chatTextLength);
+    hiddenchat::g_clientStore = size_t(R.clientStore);
+    hiddenchat::g_allowedAt = R.shareAll ? uint32_t(R.chatAllowed) : 0;
     std::string why;
     bool allowed = false;
     if (!hiddenchat::InstallSend(host, allowed, why) || !hiddenchat::InstallAppend(host, &OnLine, why)) {
@@ -242,14 +246,7 @@ bool Init(const GreeneyeHost* host) {
         return false;
     }
     if (!allowed) Log("the chat permission check was not found: lights are shared only on servers with text chat on");
-    if (hiddenchat::g_clientStoreRead) {
-        ++code::stats.found;
-        if (hiddenchat::g_clientStore != hiddenchat::kClientStore) ++code::stats.moved;
-    } else {
-        ++code::stats.missing;
-        Log("layout: the client's chat store was not read from the game's code (site %p, check %p), using 0x%zx", hiddenchat::g_storeSite,
-            hiddenchat::g_storeCheck, hiddenchat::g_clientStore);
-    }
+    if (!hiddenchat::g_clientStoreRead) Log("the client's chat store was not found: other players' lines may show as empty chat lines");
     installed = true;
     return true;
 }

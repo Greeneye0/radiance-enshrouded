@@ -55,8 +55,13 @@ inline constexpr size_t kClientStore = 0xf8;        // the client's own chat sto
 // rdi the game client. It must sit just after the command's chat-permission check (kChatAllowed, same rdi; 0x42 bytes
 // on every build 10-20 to 11-04), or the known offset stays.
 inline constexpr const char* kStoreSite = "48 8B 97 ?? ?? ?? ?? 89 4C 24 20 48 8D 8D ?? ?? ?? ?? E8 ?? ?? ?? ??";
-inline size_t g_clientStore = kClientStore;
+// Radiance: these come from its layout table (read from the game's code; 0 = not found) before Install*.
+inline size_t g_clientStore = 0;
 inline bool g_clientStoreRead = false;
+inline uint8_t g_sendChat = 0;     // the chat command's number (0x74 up to 11-04, 0x78 since 12-01)
+inline size_t g_textLength = 0;    // the command's u16 text length (+0x402)
+inline size_t g_uiClientAt = 0;    // the UI client's place in the game client (kUiClient)
+inline uint32_t g_allowedAt = 0;   // the "text chat allowed" byte (kChatAllowed's displacement)
 inline uint8_t* g_storeSite = nullptr; // where kStoreSite and kChatAllowed were found (for the log)
 inline uint8_t* g_storeCheck = nullptr;
 inline constexpr size_t kClientHandle = 0x46a154; // 0x466b44 before the 2026-12-01 patch   // the local player's handle
@@ -181,14 +186,7 @@ inline bool InstallAppend(const GreeneyeHost* host, Handler handler, std::string
         why = "the game's chat append was not found";
         return false;
     }
-    g_storeSite = host->find(kStoreSite, nullptr);
-    g_storeCheck = host->find(kChatAllowed, nullptr);
-    if (g_storeSite && g_storeCheck && g_storeSite > g_storeCheck && g_storeSite - g_storeCheck < 0x100) {
-        int32_t disp = 0;
-        host->read(g_storeSite + 3, &disp, 4);
-        if (disp > 0 && disp < 0x10000)
-            g_clientStore = size_t(disp), g_clientStoreRead = true;
-    }
+    g_clientStoreRead = g_clientStore != 0;
     g_handler = handler;
     g_nextAppend = reinterpret_cast<AppendFn>(host->hook(append, reinterpret_cast<void*>(&AppendHook), kAppendLen, nullptr, 0));
     if (!g_nextAppend) {
@@ -209,18 +207,13 @@ inline bool InstallSend(const GreeneyeHost* host, bool& allowedFound, std::strin
         why = "the game's chat send was not found";
         return false;
     }
-    // The chat command's number (kSendChat) belongs to one command table: with another, nothing is sent.
-    if (!greeneye::uicmd::TableMatches(send, [host](const void* p, void* out, size_t n) { host->read(p, out, n); })) {
-        why = "the game's UI commands are numbered differently in this game version";
+    // The chat command's number and text length, read from the game's own chat push (layout table).
+    if (!g_sendChat || !g_textLength || g_textLength + 2 > 0x410) {
+        why = "the game's chat command was not found in this game version";
         return false;
     }
     g_dispatch = reinterpret_cast<DispatchFn>(send);
-    if (uint8_t* check = host->find(kChatAllowed, nullptr)) {
-        int32_t disp = 0;
-        host->read(check + kChatAllowedDisp, &disp, 4);
-        if (disp > 0 && disp <= 0x800000)
-            g_allowed = disp;
-    }
+    g_allowed = int32_t(g_allowedAt);
     allowedFound = g_allowed != 0;
     return true;
 }
@@ -246,7 +239,7 @@ inline bool InstallServerReceive(const GreeneyeHost* host, std::string& why)
 // Client: the game client that owns this UI client (native UiClient()), or null.
 inline uint8_t* GameClient(uint8_t* uiClient)
 {
-    return uiClient ? uiClient - kUiClient : nullptr;
+    return uiClient && g_uiClientAt ? uiClient - g_uiClientAt : nullptr;
 }
 
 // Client: sends one hidden line (at most kMaxLine bytes) to the server. False when it cannot.
@@ -256,10 +249,10 @@ inline bool Send(void* gameClient, std::string_view line)
     if (!gameClient || !g_dispatch || line.empty() || line.size() > kMaxLine)
         return false;
     alignas(8) uint8_t command[0x410]{};
-    command[0] = greeneye::uicmd::kSendChat; // 0x74 before the 2026-12-01 patch
+    command[0] = g_sendChat; // 0x74 before the 2026-12-01 patch
     command[1] = kType;
     std::memcpy(command + 2, line.data(), line.size());
-    At<uint16_t>(command, 0x402) = static_cast<uint16_t>(line.size());
+    At<uint16_t>(command, g_textLength) = static_cast<uint16_t>(line.size());
     return Dispatch(gameClient, command);
 }
 
