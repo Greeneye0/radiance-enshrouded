@@ -1,7 +1,7 @@
 {
     "id": "radiance",
     "name": "Radiance - Player Light Source",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "dll": "radiance.dll",
     "side": "client",
     "api": 2,

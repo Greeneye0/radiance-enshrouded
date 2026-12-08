@@ -1,0 +1,2 @@
+Sturdier against game updates: Radiance now looks up the game values it uses when the game starts, including the world's clock for Dusk to dawn, whether you are typing, and the chat it uses to share lights with other players.
+If a game update changes one of them, only the part that needs it turns off (for example Dusk to dawn, the menu or other players' lights) and the rest keeps working. greeneye\loader.log says which part is off.

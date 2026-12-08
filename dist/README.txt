@@ -1,4 +1,4 @@
-Radiance - Player Light Source 1.2.1 for Enshrouded
+Radiance - Player Light Source 1.2.2 for Enshrouded
 ===================================================
 
 Too dark to see? Your character gives off light, so you don't have to hold a torch.
@@ -80,6 +80,13 @@ radiance.ini, and press F8 once.
 
 Changes
 -------
+1.2.2
+  - Sturdier against game updates: Radiance now looks up the game values it uses when the game
+    starts, including the world's clock for Dusk to dawn, whether you are typing, and the chat
+    it uses to share lights with other players.
+  - If a game update changes one of them, only the part that needs it turns off (for example
+    Dusk to dawn, the menu or other players' lights) and the rest keeps working.
+    greeneye\loader.log says which part is off.
 1.2.1
   - Works with the Enshrouded update of December 1, 2026: the menu's sliders showed a stray
     number beside their values, the color you picked had no frame, and seeing other players'
