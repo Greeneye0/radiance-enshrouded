@@ -4,8 +4,8 @@
 
 header.jpg (1300x372): Nexus covers about the bottom 45% of a header with the page's title and stats, so the crop
 keeps the head and the Radiance wordmark in the top half.
-card.jpg (1920x1080): the mod card's preview, shown about 176 px wide: the banner's character and wordmark set
-into a 16:9 frame over the banner's own background.
+card.jpg (1920x1080): the mod card's preview: the banner's character and wordmark set into a 16:9 frame over the
+banner's own background, the wordmark in the upper half, above the title Nexus writes over the card.
 """
 import os
 from PIL import Image, ImageDraw, ImageFilter, ImageEnhance
@@ -62,7 +62,9 @@ def card(banner):
     k = 1040 / mark.width
     mark = mark.resize((1040, round(mark.height * k)), Image.LANCZOS).convert('RGBA')
     mark.putalpha(feather(mark.size, 150, 60, 110, 90))
-    canvas.alpha_composite(mark, (W - 1040 - 30, (H - mark.height) // 2 - 10))
+    # high up: Nexus darkens the card's lower half and writes the mod's name and summary over it, which washed out
+    # "Player Light Source" when the mark sat in the middle (the user, 2026-12-09); its subtitle now ends near half way
+    canvas.alpha_composite(mark, (W - 1040 - 30, 10))
     d = ImageDraw.Draw(canvas)
     d.rectangle((0, 0, W - 1, H - 1), outline=GOLD + (255,), width=6)
     canvas.convert('RGB').save(os.path.join(OUT, 'card.jpg'), quality=92)
