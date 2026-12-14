@@ -410,7 +410,7 @@ bool Describe(const uint8_t* resource, Effect& out) {
 }
 
 // Looks through the effects the game has loaded (its own table; starting one that is not there stops the game).
-bool FindEffect(const uint8_t* system, Effect& out) {
+bool FindEffect(const uint8_t* system, Effect& out, const uint8_t* exact=nullptr) {
     uint64_t capacity = 0;
     const uint64_t* bitmap = nullptr;
     const uint8_t *keys = nullptr, *records = nullptr;
@@ -430,6 +430,11 @@ bool FindEffect(const uint8_t* system, Effect& out) {
         if (!(word >> (slot % 64) & 1)) continue;
         if (!Peek(values, slot * 4, index) || index >= 65536 || !Peek(keys, slot * 16, guid)) return false;
         if (!Peek(records, index * kRecordSize + kRecordResource, resource) || !resource) continue;
+        if (exact) {
+            if (std::memcmp(guid,exact,16)!=0) continue;
+            std::memcpy(out.guid,guid,16);
+            return true;
+        }
         const bool preferred = std::memcmp(guid, kPreferred, 16) == 0;
         if (!preferred && haveOther) continue;
         Effect e;
@@ -557,6 +562,15 @@ struct Kept {
     Slot slots[4];
 };
 Kept* g_kept = nullptr;
+// Process-local, zero-initialized by the loader. Shared with the other
+// half of the map / Radiance integration across hot reloads.
+struct MapSpark {
+    SRWLOCK lock;
+    uint64_t requested, rendered;
+    float x,y,z;
+};
+MapSpark* g_mapSpark=nullptr;
+Light* g_sparks=nullptr;
 
 // Fill lights: lights another mod of the same author asks for, anywhere in the world (the map mod's live view lights
 // the rooms it looks into from above: a light on the player only reaches the room the player stands in). Asked for
@@ -614,6 +628,7 @@ void RemoveFill(Slot& s) {
     for (Light& light : g_keptFill->lights[&s - g_kept->slots]) Remove(s, light);
 }
 void RemoveAll(Slot& s) {
+    if (g_sparks) Remove(s,g_sparks[&s-g_kept->slots]);
     Remove(s, s.own);
     for (Light& light : s.others) Remove(s, light), light.owner = 0;
     RemoveFill(s);
@@ -663,6 +678,47 @@ void Place(Slot& slot, Light& light, uint8_t* manager, const Look& look, const W
 #include "vfxdump.h"
 #endif
 
+// Visual component of 2_Player_Building_Spark. The camera and player
+// remain independent of the building controller.
+void MapSparkUpdate(Slot& slot,uint8_t* manager,const uint8_t* system,ULONGLONG now) {
+    if (!g_mapSpark || !g_sparks) return;
+    auto& spark=g_sparks[&slot-g_kept->slots];
+    AcquireSRWLockShared(&g_mapSpark->lock);
+    const uint64_t tick=g_mapSpark->requested;
+    const float xyz[]={g_mapSpark->x,g_mapSpark->y,g_mapSpark->z};
+    ReleaseSRWLockShared(&g_mapSpark->lock);
+    if (!tick || (now>tick && now-tick>350)) {
+        if (spark.handle) Remove(slot,spark);
+        return;
+    }
+    WorldTransform transform{};
+    for (int i=0;i<3;++i) transform.position[i]=static_cast<int64_t>(double(xyz[i])*4294967296.0);
+    transform.orientation[3]=1;
+    transform.scale[0]=transform.scale[1]=transform.scale[2]=1.f;
+    if (!Alive(slot,spark)) {
+        static constexpr uint8_t id[]={0xfd,0xe4,0x5d,0x3f,0x7d,0xdc,0xfd,0x49,0x8f,0x32,0x15,0x63,0x4c,0x04,0xf2,0x20};
+        static uint64_t retry=0;
+        if (now<retry) return;
+        retry=now+1000;
+        Effect effect{};
+        uint64_t free=0;
+        if (!FindEffect(system,effect,id) || !Peek(manager,kManagerFree,free) || !free) return;
+        // Use the active resource defaults. The building template starts
+        // with emission disabled until its controller takes over.
+        alignas(16) uint8_t parameters[kParameterBytes+8]{};
+        spark.handle=0;
+        g_fxCreate(&spark.handle,manager,effect.guid,&transform,parameters);
+        if (!Alive(slot,spark)) return;
+        retry=0;
+        Log("map building spark active");
+    } else if (std::memcmp(&spark.transform,&transform,sizeof(transform))!=0)
+        g_fxMove(manager,spark.handle,&transform);
+    spark.transform=transform;
+    AcquireSRWLockExclusive(&g_mapSpark->lock);
+    g_mapSpark->rendered=now;
+    ReleaseSRWLockExclusive(&g_mapSpark->lock);
+}
+
 void Update(void* renderer) {
     if (!renderer || !g_kept) return;
     const ULONGLONG now = GetTickCount64();
@@ -699,6 +755,7 @@ void Update(void* renderer) {
     if (slot->manager != manager) { // a new effect manager: the handles kept were the old one's
         *slot = {};
         slot->renderer = renderer, slot->manager = manager, slot->seen = now;
+        if (g_sparks) g_sparks[slot-g_kept->slots]={};
         if (g_keptFill) std::memset(g_keptFill->lights[slot - g_kept->slots], 0, sizeof(g_keptFill->lights[0]));
     }
 
@@ -714,6 +771,7 @@ void Update(void* renderer) {
         }
     }
     if (!g_effect.found) return RemoveAll(*slot);
+    MapSparkUpdate(*slot,manager,system,now);
 
     // this player's own
     if (settings.enabled && settings.intensity > 0.0f)
@@ -855,6 +913,8 @@ GREENEYE_MOD_START {
     hiddenchat::g_uiClientAt = size_t(R.uiClient);
     g_kept = static_cast<Kept*>(host->keep("radiance.effects.2", sizeof(Kept)));
     if (!g_kept) return false;
+    g_mapSpark=static_cast<MapSpark*>(host->keep("greeneye.map-spark.1",sizeof(MapSpark)));
+    g_sparks=static_cast<Light*>(host->keep("radiance.map-sparks.1",sizeof(Light)*4));
     g_keptFill = static_cast<KeptFill*>(host->keep("radiance.fill.2", sizeof(KeptFill)));
     g_fxCreate = reinterpret_cast<FxCreateFn>(R.fxCreate);
     g_fxDestroy = reinterpret_cast<FxDestroyFn>(R.fxDestroy);
