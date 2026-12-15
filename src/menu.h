@@ -118,6 +118,7 @@ std::atomic<ULONGLONG> panelKeysUntil{0};  // the Menu* keys act (the panel is o
 // the old default exactly is moved to the new one; any other value is the player's own and stays.
 constexpr char kOpenMenuDefault[] = "Alt+F8, Pad:LB+Left", kOpenMenuOldDefault[] = "Shift+F8, Pad:LB+Left";
 
+inp::Binding fileToggle, fileOpen;
 void LoadKeys() {
     if (g_ini.empty()) return;
     char ini[MAX_PATH * 3]{};
@@ -136,6 +137,9 @@ void LoadKeys() {
     keys.left = inp::ReadIniBinding(ini, "Keys", "MenuLeft", "NoKeys, Pad:Left", log);
     keys.right = inp::ReadIniBinding(ini, "Keys", "MenuRight", "NoKeys, Pad:Right", log);
     keys.close = inp::ReadIniBinding(ini, "Keys", "MenuClose", "NoKeys, Pad:B", log); // (Esc always closes too)
+    fileToggle=keys.toggle;
+    fileOpen=keys.open;
+    kiln_controls::link.next=0;
     openPad.Set(keys.open);
     togglePad.Set(keys.toggle);
     const inp::Binding* panel[] = {&keys.up, &keys.down, &keys.left, &keys.right, &keys.close};
@@ -730,7 +734,34 @@ void Frame() {
     const ULONGLONG now = GetTickCount64();
     if (open && now - lastFrame.load() > 1000) Close(); // the UI pass was away (the game left play): not open any more
     lastFrame = now;
-    if (g_keysChanged.exchange(false)) LoadKeys(); // the ini was saved: its [Keys] may have changed
+    if (g_keysChanged.exchange(false)) LoadKeys();
+    auto& controls=kiln_controls::link;
+    if(controls.Poll("radiance")) {
+        AcquireSRWLockShared(&g_settingsLock);
+        Settings current=g_settings;
+        ReleaseSRWLockShared(&g_settingsLock);
+        bool dirty=false;
+        dirty |= controls.Field(1,current.enabled);
+        dirty |= controls.Field(2,current.shadows);
+        dirty |= controls.Field(3,current.dusk);
+        dirty |= controls.Field(4,current.area);
+        dirty |= controls.Field(5,current.share);
+        dirty |= controls.Field(6,current.showOthers);
+        dirty |= controls.Field(7,current.red,0,255);
+        dirty |= controls.Field(8,current.green,0,255);
+        dirty |= controls.Field(9,current.blue,0,255);
+        dirty |= controls.Field(10,current.intensity,0,20000,10);
+        dirty |= controls.Field(11,current.radius,5,3000,10);
+        dirty |= controls.Field(12,current.height,-50,100,10);
+        dirty |= controls.Field(13,current.flicker,0,200,10);
+        if(dirty) SaveSettings(current);
+        controls.Key(0,fileToggle,keys.toggle);
+        controls.Key(1,fileOpen,keys.open);
+        openPad.Set(keys.open);
+        togglePad.Set(keys.toggle);
+        controls.Done();
+    }
+ // the ini was saved: its [Keys] may have changed
     SyncTick(); // other players' lights (sync.h)
 #ifdef RADIANCE_DEV
     {

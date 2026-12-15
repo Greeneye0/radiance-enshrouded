@@ -1,0 +1,10 @@
+{
+  "id": "radiance-controls",
+  "name": "Radiance - Player Light Source",
+  "author": "GreeneyeDS",
+  "side": "client",
+  "apiVersion": "0.2",
+  "version": "1.2.3",
+  "entryAssembly": "RadianceControls.dll",
+  "description": "Light up your surroundings with a hands-free light you can customize."
+}

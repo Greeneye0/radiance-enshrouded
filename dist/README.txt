@@ -1,4 +1,4 @@
-Radiance - Player Light Source 1.2.2 for Enshrouded
+Radiance - Player Light Source 1.2.3 for Enshrouded
 ===================================================
 
 Too dark to see? Your character gives off light, so you don't have to hold a torch.
@@ -80,7 +80,7 @@ radiance.ini, and press F8 once.
 
 Changes
 -------
-1.2.2
+1.2.3
   - Sturdier against game updates: Radiance now looks up the game values it uses when the game
     starts, including the world's clock for Dusk to dawn, whether you are typing, and the chat
     it uses to share lights with other players.

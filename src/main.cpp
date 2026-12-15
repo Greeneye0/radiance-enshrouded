@@ -18,6 +18,7 @@
 #include "input_binds.h"
 #include "hidden_chat.h"
 #include "strings.h"
+#include "kiln_controls.h"
 #include <windows.h>
 #include <algorithm>
 #include <atomic>
@@ -33,7 +34,7 @@
 
 namespace {
 
-constexpr char kVersion[] = "1.2.2";
+constexpr char kVersion[] = "1.2.3";
 
 // ---- the game's types (reflected: keen::RenderLight 28 bytes, keen::WorldTransform 56 bytes) ----
 #pragma pack(push, 4)
@@ -184,6 +185,8 @@ void WriteSettings() {
     wcscpy_s(text, s.shadows ? L"true" : L"false"), put(L"Shadows");
     wcscpy_s(text, s.dusk ? L"true" : L"false"), put(L"DuskToDawn");
     wcscpy_s(text, s.area ? L"true" : L"false"), put(L"Area");
+    WritePrivateProfileStringW(L"Multiplayer", L"ShareMyLight", s.share ? L"true" : L"false", g_ini.c_str());
+    WritePrivateProfileStringW(L"Multiplayer", L"ShowOtherLights", s.showOthers ? L"true" : L"false", g_ini.c_str());
 }
 
 // The ini is watched on a thread of its own (a slow disk must not stall a frame): a saved change shows within a second.
@@ -922,7 +925,9 @@ GREENEYE_MOD_START {
     g_fxParameters = reinterpret_cast<FxParametersFn>(R.fxParameters);
 
     if (host->modDir) {
-        g_ini = std::wstring(host->modDir) + L"radiance.ini";
+        kiln_controls::Storage(host->modDir,"radiance");
+        kiln_controls::Import(L"radiance.ini");
+        g_ini = kiln_controls::saves + L"radiance.ini";
         if (default_ini::WriteIfMissing(g_ini)) Log("radiance.ini was missing; wrote the defaults");
 #ifdef RADIANCE_DEV
         g_vfxRequest = std::wstring(host->modDir) + L"vfxdump";
