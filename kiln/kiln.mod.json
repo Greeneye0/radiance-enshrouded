@@ -1,8 +1,12 @@
 {
   "id": "radiance-controls",
-  "name": "Radiance - Player Light Source",
+  "name": "Radiance - Optional Kiln Settings",
   "author": "GreeneyeDS",
   "side": "client",
+  "settingsFor": {
+    "engine": "greeneye",
+    "id": "radiance"
+  },
   "apiVersion": "0.2",
   "version": "1.2.3",
   "entryAssembly": "RadianceControls.dll",
