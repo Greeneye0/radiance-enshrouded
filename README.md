@@ -1,5 +1,21 @@
 # Radiance - Player Light Source for Enshrouded
 
+Light your surroundings with a hands-free light you can customize.
+
+## One ZIP for standalone and Kiln
+
+Download **Radiance-1.2.3.zip** from [Releases](https://github.com/Greeneye0/radiance-enshrouded/releases/latest). Kiln is optional. Choose one method.
+
+**Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. Skip the `kiln` folder. Keep existing settings and saves. On Linux or Steam Deck, follow `LINUX.txt`.
+
+**Kiln** — Close the game. In your Kiln profile, choose **Add Mod** and select the unopened ZIP. Keep both entries enabled, even if their names match. Greeneye runs the mod and Kiln provides the controls. Kiln includes the Greeneye runtime by default. If you disabled it, include it again in the runtime installer. Launch through Kiln and enter a world before checking or changing settings. The main menu may show defaults until the first sync.
+
+### Switching from standalone to Kiln
+
+Back up `greeneye/radiance` outside the game folder and leave the original folder in place. Keep the settings and player data. If moving all your manually installed Greeneye mods, move their standalone Greeneye loader (`dbgcore.dll` on Windows) to the backup before launching. Leave unrelated DLLs alone. If other mods still rely on that loader, check their requirements first. Follow the Kiln steps above and check your settings before cleaning up.
+
+If you already used **Add Mod**, import the universal ZIP into the same profile. Keep both current entries enabled. Removing the Greeneye entry leaves only the controls.
+
 Nights in Embervale are dark, and caves are darker. Radiance makes your character give off light, so you can see without holding a torch.
 
 - The default is the light of a held Wax Torch: the same color, brightness and reach.
@@ -40,8 +56,6 @@ How it fits together:
 
 MIT, see [LICENSE](LICENSE). Made with the help of AI (Claude by Anthropic). Enshrouded and its assets belong to Keen Games.
 
-## Optional Kiln download
-
-Use the standard ZIP for a standalone install. For Kiln, import the Kiln ZIP with the Greeneye runtime installed and enable both entries on the client. Choose one installation method.
+## Building the optional controls
 
 Run `kiln/build.ps1` with the .NET SDK and Kiln installed to build the optional controls. The standalone build needs neither.
