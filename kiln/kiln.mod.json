@@ -8,7 +8,7 @@
     "id": "radiance"
   },
   "apiVersion": "0.2",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "entryAssembly": "RadianceControls.dll",
   "description": "Light up your surroundings with a hands-free light you can customize."
 }

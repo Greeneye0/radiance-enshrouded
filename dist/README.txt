@@ -1,4 +1,4 @@
-Radiance - Player Light Source 1.2.3 for Enshrouded
+Radiance - Player Light Source 1.3.0 for Enshrouded
 ===================================================
 
 Too dark to see? Your character gives off light, so you don't have to hold a torch.
@@ -9,8 +9,9 @@ How to use it
 1. Load into a world. The light is on, with the color, brightness and reach of a Wax Torch,
    and Area light lights the ground all around you as well.
 2. F8 turns the light off and on.
-3. Alt+F8 opens the Radiance menu: Light, Dusk to dawn, Area light, Brightness, Range,
-   Height and nine colors. Use it with the mouse. Esc or Close when you are done.
+3. Alt+F8 opens the Radiance menu: Light, Dusk to dawn, Area light, Area light in
+   flight, Brightness, Range, Height and nine colors. Use it with the mouse. Esc or Close
+   when you are done.
    Controller: hold LB and press D-pad Left; D-pad Up and Down move through the menu, Left and
    Right change the setting, A flips a switch, B closes.
 
@@ -20,6 +21,9 @@ How to use it
    Area light: 25 more lights in a grid about 50 m across around you, so a whole room or the
    ground around you is lit, not just the spot you stand on. It follows Brightness and Range.
    Other players see only your own light, not the area light.
+   Area light in flight: off by default, so the area light rests while you glide or fly (or
+   fall for more than 3 seconds) and comes back when you land. Your own light stays on, and
+   flying in build mode keeps the area light. Turn it on to keep the area light in the air.
    Height: how high above you the light floats, up to 10 m. Higher lights a big room more
    evenly.
 
@@ -61,6 +65,8 @@ second of saving it, and the menu writes what you change into the same file.
   Color=255, 137, 88           any color, as red, green, blue or a web color such as #FF8958
   Height=1.3                   meters above your feet (the menu goes to 10)
   Area=true, DuskToDawn=false  the menu's Area light and Dusk to dawn switches
+  AreaInFlight=false           the area light rests while you glide or fly and comes back when
+                               you land; true keeps it on in the air
   Flicker, Shadows             how the light flickers, whether it casts shadows
   ToggleLight=F8               the keys; a controller button goes after a comma
   OpenMenu=Alt+F8, Pad:LB+Left
@@ -80,7 +86,15 @@ radiance.ini, and press F8 once.
 
 Changes
 -------
+1.3.0
+  - The area light rests while you glide or fly and comes back on its own when you land. Your
+    own light stays on. A fall of more than 3 seconds counts as flight; a jump does not. Flying
+    in build mode keeps the area light.
+  - New switch in the menu, Area light in flight (AreaInFlight in radiance.ini), off by default:
+    turn it on to keep the area light on in the air.
 1.2.3
+  - Optional Kiln settings: Radiance's settings and keys in Kiln's own menus.
+1.2.2
   - Sturdier against game updates: Radiance now looks up the game values it uses when the game
     starts, including the world's clock for Dusk to dawn, whether you are typing, and the chat
     it uses to share lights with other players.

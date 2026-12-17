@@ -66,8 +66,8 @@ struct Span {
 template <class T> T Rd(const void* p, size_t off) { T v; memcpy(&v, static_cast<const uint8_t*>(p) + off, sizeof(v)); return v; }
 
 // The camera system's descriptor in .rdata ({name, length}, function at +0x10, its read list {Field*, count} at +0x38):
-// its function, and RenderTransform's place among the components it reads (the row holds the system first).
-bool FindSystem(const layout::Table& t, uint8_t*& function, unsigned& slot, char* why, size_t whySize)
+// its function, and a component's place among those it reads (the row holds the system first).
+bool FindSystem(const layout::Table& t, const char* component, uint8_t*& function, unsigned& slot, char* why, size_t whySize)
 {
     uint8_t *rdata, *text;
     size_t rdataSize, textSize;
@@ -89,7 +89,7 @@ bool FindSystem(const layout::Table& t, uint8_t*& function, unsigned& slot, char
         const Span reads = Rd<Span>(p, 0x38);
         if (reads.count == 0 || reads.count > 32 || !inImage(reads.data, reads.count * sizeof(Field))) continue;
         for (unsigned i = 0; i < reads.count; ++i) {
-            if (!named(Rd<Field>(reads.data, i * sizeof(Field)), "RenderTransform")) continue;
+            if (!named(Rd<Field>(reads.data, i * sizeof(Field)), component)) continue;
             if (found++ && (function != fn || slot != 1 + i)) return snprintf(why, whySize, "two different definitions"), false;
             function = fn;
             slot = 1 + i;
@@ -198,6 +198,7 @@ bool Uses(const layout::Table& t, uint8_t* fn, std::initializer_list<const char*
 void Resolve(layout::Table& t)
 {
     t.Declare("light", "the light");
+    t.Declare("flight", "the area light rests in flight");
     t.Declare("dusk", "dusk to dawn");
     t.Declare("share", "other players' lights");
     t.Declare("shareAll", "sharing on servers with text chat off");
@@ -277,7 +278,7 @@ void Resolve(layout::Table& t)
                           "the renderer's calls of destroy disagree or were not found");
     unsigned slot = 0;
     uint8_t* system = nullptr;
-    const bool haveSystem = FindSystem(t, system, slot, why, sizeof(why));
+    const bool haveSystem = FindSystem(t, "RenderTransform", system, slot, why, sizeof(why));
     R.system = haveSystem ? system : nullptr;
     t.Derived("ecs.system", "light", haveSystem ? int64_t(system - s.base) : -1, why);
     R.transformSlot = slot;
@@ -291,6 +292,23 @@ void Resolve(layout::Table& t)
     t.Derived("ecs.system.localCall", "light", locals == 1 ? 1 : -1, "the camera system's player check is not one call");
     const uint64_t at = t.Field("ecs.renderTransform.transform", "light", "keen::ecs::RenderTransform", "transform");
     t.Check("ecs.renderTransform.transform", at == 0, "the WorldTransform is no longer at the start of RenderTransform");
+
+    // ---- the area light rests in flight: the movement state the same system reads ----
+    t.Requires("flight", "light");
+    unsigned moveSlot = 0;
+    uint8_t* moveSystem = nullptr;
+    const bool haveMove = FindSystem(t, "DynamicNetworkLocomotion", moveSystem, moveSlot, why, sizeof(why)) && moveSystem == system;
+    R.locomotionSlot = haveMove ? moveSlot : 0;
+    t.Derived("ecs.locomotionSlot", "flight", haveMove && moveSlot >= 1 && moveSlot <= 8 ? int64_t(moveSlot) : -1,
+              "DynamicNetworkLocomotion is not read by the camera system");
+    const char* MOVE = "keen::ecs::DynamicNetworkLocomotion";
+    const char* STATE = "keen::ecs::LocomotionState";
+    R.locomotionState = t.Field("ecs.locomotion.state", "flight", MOVE, "state");
+    const uint64_t stateSize = t.Size("ecs.locomotionState.size", "flight", STATE);
+    t.Check("ecs.locomotionState.size", stateSize == 1, "the movement state is no longer one byte");
+    R.stateFalling = t.Enum("ecs.locomotionState.Falling", "flight", STATE, "Falling");
+    R.stateFlying = t.Enum("ecs.locomotionState.Flying", "flight", STATE, "Flying");
+    R.stateGliding = t.Enum("ecs.locomotionState.HangGliding", "flight", STATE, "HangGliding");
 
     // ---- the in-game UI pass, the root, the HUD screen ----
     R.play = t.Function("ui.play", "keys,menu,dusk,share", kPlay);
@@ -417,6 +435,7 @@ void Resolve(layout::Table& t)
     R.dayNow = t.Fixed("daytime.now", "dusk", 0x48, "not reflected; every reading is checked");
 
     R.light = t.On("light");
+    R.flight = t.On("flight");
     R.dusk = t.On("dusk");
     R.share = t.On("share");
     R.shareAll = t.On("shareAll");

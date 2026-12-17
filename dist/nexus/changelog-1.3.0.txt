@@ -1,0 +1,2 @@
+The area light rests while you glide or fly and comes back on its own when you land. Your own light stays on. A fall of more than 3 seconds counts as flight; a jump does not. Flying in build mode keeps the area light.
+New switch in the menu, Area light in flight (AreaInFlight in radiance.ini), off by default: turn it on to keep the area light on in the air.

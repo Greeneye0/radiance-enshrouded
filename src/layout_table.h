@@ -48,8 +48,13 @@ struct Layout {
     // ---- dusk to dawn ----
     uint64_t daytime, daySunrise, daySunset, dayNow; // game client -> Daytime; its fields (ns into the day)
 
+    // ---- the area light rests in flight: the player's movement state, in the same camera row ----
+    unsigned locomotionSlot; // DynamicNetworkLocomotion's place in the row
+    uint64_t locomotionState; // its state byte; the keen::ecs::LocomotionState values by name:
+    uint64_t stateFalling, stateFlying, stateGliding;
+
     // ---- features: true when every value they need was found ----
-    bool light, dusk, share, shareAll, hotkeys, typing, menu, native, words, frame, button;
+    bool light, flight, dusk, share, shareAll, hotkeys, typing, menu, native, words, frame, button;
 };
 
 extern Layout R;

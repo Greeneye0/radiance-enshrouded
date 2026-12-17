@@ -59,7 +59,7 @@ uint8_t* HintCount() {
     return Peek(ui, kHintList + kHintCount, count) && count <= 16 ? ui + kHintList + kHintCount : nullptr;
 }
 
-alignas(16) uint8_t lightRow[0xd00], areaRow[0xd00], duskRow[0xd00], colourRow[0xd00];
+alignas(16) uint8_t lightRow[0xd00], areaRow[0xd00], duskRow[0xd00], flightRow[0xd00], colourRow[0xd00];
 alignas(16) uint8_t brightnessRow[0x100], rangeRow[0x100], heightRow[0x100];
 
 uint64_t Colour(uint32_t rgba, float brightness = 1.0f) {
@@ -196,7 +196,7 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
     }
     Styled(x + 32, y + 28, kWidth - 64, 40, "RADIANCE", bundle, at.heading, Centre);
 
-    static constexpr text::Id kNames[RowCount] = {text::Light, text::Dusk, text::Area, text::Brightness, text::Range, text::Height, text::Colour};
+    static constexpr text::Id kNames[RowCount] = {text::Light, text::Dusk, text::Area, text::AreaInFlight, text::Brightness, text::Range, text::Height, text::Colour};
     const int preset = PresetOf(s);
     if (!pointer.down) dragging = -1;
     uint8_t* hints = HintCount();
@@ -209,9 +209,9 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
         if ((padShown && i == row) || hover || dragging == i)
             Picture(rowX, top, kRowW, kRow, bundle, at.gradient, UiColour(bundle, at.highlightColour, padShown && i == row ? 0.9f : 0.6f));
         const bool clickValue = pointer.pressed && pointer.In(rowX + kRowW * 0.47f, top, kRowW * 0.53f, kRow);
-        if (i == RowLight || i == RowArea || i == RowDusk) {
-            bool& on = i == RowLight ? s.enabled : i == RowArea ? s.area : s.dusk;
-            uint8_t* desc = i == RowLight ? lightRow : i == RowArea ? areaRow : duskRow;
+        if (IsSwitch(i)) {
+            bool& on = SwitchOf(s, i);
+            uint8_t* desc = i == RowLight ? lightRow : i == RowArea ? areaRow : i == RowDusk ? duskRow : flightRow;
             // the game's own order, Off then On, with the one in use chosen: its arrow then points at the other (Off ›, ‹ On)
             OptionRow(desc, words[kNames[i]], words[text::Off], words[text::On]);
             if (clickValue) on = !on;

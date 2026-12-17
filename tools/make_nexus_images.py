@@ -164,7 +164,25 @@ def menu120():
     save(im, "03-menu.jpg")
 
 
+def menu130():
+    """1.3.0's menu (dev build, 2560x1600, at night with the area light on): rows in this crop: Light 166, Dusk to dawn 249,
+    Area light 332, Area light in flight 414, Height 661, Color 735; the panel's right edge at x 925."""
+    im = load("13-menu-flight", (60, 290, 1990, 1290))
+    prompt = (1290, 775, 1740, 840)  # the altar's key prompt, half under a callout: filled from the ground above it
+    im.paste(im.crop((prompt[0], 700, prompt[2], 765)), prompt[:2])
+    wordmark(im, x=im.width - 400, y=im.height - 160)
+    callout(im, 1010, 30, "Alt + F8 opens the menu", "F8 turns the light on or off; both can be rebound", size=40)
+    callout(im, 1010, 160, "Dusk to dawn", "on at dusk, off once it's light again", target=(925, 249), size=38)
+    callout(im, 1010, 285, "Area light", "lights the whole room around you", target=(925, 332), size=38)
+    callout(im, 1010, 410, "Area light in flight", "off: it rests in the air, back when you land", target=(925, 414), size=38)
+    callout(im, 1010, 535, "Height", "up to 10 m: a big room lights more evenly", target=(925, 661), size=38)
+    callout(im, 1010, 660, "Nine colors", "more with Color= in radiance.ini", target=(925, 735), size=38)
+    callout(im, 1010, 785, "Mouse or controller", "Esc or Close when done", size=38)
+    frame(im)
+    save(im, "03-menu.jpg")
+
+
 if __name__ == "__main__":
     three_way()
     colours()
-    menu120()
+    menu130()

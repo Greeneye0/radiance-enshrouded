@@ -18,6 +18,7 @@
 #include "input_binds.h"
 #include "hidden_chat.h"
 #include "strings.h"
+#include "flight.h"
 #include "kiln_controls.h"
 #include <windows.h>
 #include <algorithm>
@@ -34,7 +35,7 @@
 
 namespace {
 
-constexpr char kVersion[] = "1.2.3";
+constexpr char kVersion[] = "1.3.0";
 
 // ---- the game's types (reflected: keen::RenderLight 28 bytes, keen::WorldTransform 56 bytes) ----
 #pragma pack(push, 4)
@@ -73,6 +74,7 @@ struct Settings {
     bool shadows = false;
     bool dusk = false;      // turn on by itself at dusk and off once it is light again (shortly after dawn)
     bool area = true;       // also light the ground all round (a grid of lights fixed to the world, as the map's live view)
+    bool areaInFlight = false; // keep it while gliding or flying (it rests otherwise, and comes back on landing)
     bool share = true;      // tell the other players' Radiance what this light is
     bool showOthers = true; // draw theirs
 };
@@ -151,6 +153,8 @@ void ReadSettings() {
     s.dusk = ParseSwitch(text, false);
     GetPrivateProfileStringW(L"Light", L"Area", L"true", text, 32, g_ini.c_str());
     s.area = ParseSwitch(text, true);
+    GetPrivateProfileStringW(L"Light", L"AreaInFlight", L"false", text, 32, g_ini.c_str());
+    s.areaInFlight = ParseSwitch(text, false);
     GetPrivateProfileStringW(L"Multiplayer", L"ShareMyLight", L"true", text, 32, g_ini.c_str());
     s.share = ParseSwitch(text, true);
     GetPrivateProfileStringW(L"Multiplayer", L"ShowOtherLights", L"true", text, 32, g_ini.c_str());
@@ -185,6 +189,7 @@ void WriteSettings() {
     wcscpy_s(text, s.shadows ? L"true" : L"false"), put(L"Shadows");
     wcscpy_s(text, s.dusk ? L"true" : L"false"), put(L"DuskToDawn");
     wcscpy_s(text, s.area ? L"true" : L"false"), put(L"Area");
+    wcscpy_s(text, s.areaInFlight ? L"true" : L"false"), put(L"AreaInFlight");
     WritePrivateProfileStringW(L"Multiplayer", L"ShareMyLight", s.share ? L"true" : L"false", g_ini.c_str());
     WritePrivateProfileStringW(L"Multiplayer", L"ShowOtherLights", s.showOthers ? L"true" : L"false", g_ini.c_str());
 }
@@ -269,6 +274,27 @@ struct Seen {
 Seen g_seen[kMaxSeen]{}; // under g_playerLock
 std::atomic<uint32_t> g_localEntity{0};
 
+// The player is gliding or flying (flight.h): from the movement state in the same row. False when a build has none.
+std::atomic<bool> g_inFlight{false};
+void CaptureFlight(void** row, ULONGLONG now) {
+    static flight::Gate gate; // (the camera system's thread only)
+    const flight::States names{unsigned(R.stateFalling), unsigned(R.stateFlying), unsigned(R.stateGliding)};
+    void* component = nullptr;
+    uint8_t state = 0;
+    if (!R.flight || !SafeCopy(row + R.locomotionSlot, &component, sizeof(component)) || !component ||
+        !SafeCopy(static_cast<uint8_t*>(component) + R.locomotionState, &state, 1)) {
+        g_inFlight.store(false, std::memory_order_relaxed);
+        return;
+    }
+    const bool was = g_inFlight.load(std::memory_order_relaxed), is = gate.Update(state, names, now);
+    if (was != is) g_inFlight.store(is, std::memory_order_relaxed);
+#ifdef RADIANCE_DEV
+    static int last = -1;
+    if (last != state || was != is) Log("flight: movement state %d -> %d, in flight %d", last, int(state), int(is));
+    last = state;
+#endif
+}
+
 void CaptureRow(void** row, uint32_t entity, bool local) {
     WorldTransform now;
     void* component = nullptr; // keen::ecs::RenderTransform: the transform the model is drawn with comes first
@@ -294,7 +320,7 @@ void CaptureRow(void** row, uint32_t entity, bool local) {
     if (!slot) slot = oldest;
     slot->entity = entity, slot->local = local, slot->transform = now, slot->at = tick;
     ReleaseSRWLockExclusive(&g_playerLock);
-    if (local) g_localEntity.store(entity, std::memory_order_relaxed);
+    if (local) g_localEntity.store(entity, std::memory_order_relaxed), CaptureFlight(row, tick);
 }
 
 bool NextHook(void* system, void** row, size_t size) {
@@ -796,7 +822,8 @@ void Update(void* renderer) {
             // (the asker's "pad" float: from how far its lights are to be seen, 0 for the effect's own 50 m)
             Place(*slot, fill[i], manager, Look{asked->red, asked->green, asked->blue, asked->intensity, asked->radius, 0.0f, false, asked->pad > 0.0f && asked->pad < 100000.0f ? asked->pad : 0.0f}, spot, 0.0f);
         }
-        if (n == 0 && settings.area && settings.enabled && settings.intensity > 0.0f) { // (the map stamps an empty ask while its view is shut)
+        const bool resting = !settings.areaInFlight && g_inFlight.load(std::memory_order_relaxed);
+        if (n == 0 && settings.area && !resting && settings.enabled && settings.intensity > 0.0f) { // (the map stamps an empty ask while its view is shut)
             constexpr int kSide = 5;
             constexpr double kStep = 12.0, kFixed = 4294967296.0;
             constexpr float kAreaHeight = 2.4f;
@@ -819,6 +846,11 @@ void Update(void* renderer) {
                 }
         }
         for (uint32_t i = n; i < kMaxFill; ++i) Remove(*slot, fill[i]);
+#ifdef RADIANCE_DEV
+        static uint32_t lastFill = ~0u;
+        if (lastFill != n) Log("area: %u fill lights placed (in flight %d)", n, int(g_inFlight.load(std::memory_order_relaxed)));
+        lastFill = n;
+#endif
     }
 
     // the other players': each on its player's row while that row is in view

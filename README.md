@@ -4,7 +4,7 @@ Light your surroundings with a hands-free light you can customize.
 
 ## One ZIP for standalone and Kiln
 
-Download **Radiance-1.2.3.zip** from [Releases](https://github.com/Greeneye0/radiance-enshrouded/releases/latest). Kiln is optional. Choose one method.
+Download **Radiance-1.3.0.zip** from [Releases](https://github.com/Greeneye0/radiance-enshrouded/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
@@ -22,7 +22,7 @@ Nights in Embervale are dark, and caves are darker. Radiance makes your characte
 
 - The default is the light of a held Wax Torch: the same color, brightness and reach.
 - No item, no crafting, no slot. Client side only: nothing goes on the server and nothing changes in your save.
-- **F8** turns the light on or off. **Alt+F8** opens a small menu drawn with the game's own interface: Light, Dusk to dawn (on at dusk, off after dawn by the world's clock), Area light (a 5 x 5 grid of lights round the player, on by default), Brightness (up to three times a torch), Range (up to 300 m), Height (up to 10 m) and nine colors. It is used with the mouse; Esc or Close when done. A controller opens it with LB + D-pad Left, moves through it with the D-pad, flips switches with A.
+- **F8** turns the light on or off. **Alt+F8** opens a small menu drawn with the game's own interface: Light, Dusk to dawn (on at dusk, off after dawn by the world's clock), Area light (a 5 x 5 grid of lights round the player, on by default; it rests while gliding or flying unless Area light in flight is on), Brightness (up to three times a torch), Range (up to 300 m), Height (up to 10 m) and nine colors. It is used with the mouse; Esc or Close when done. A controller opens it with LB + D-pad Left, moves through it with the D-pad, flips switches with A.
 - Players who both have Radiance see each other's lights, on any server (`src/sync.h`). Tested by one player only so far.
 - The menu comes in all 15 languages the game supports, following the game's language setting. The texts are in `src/strings.h`.
 

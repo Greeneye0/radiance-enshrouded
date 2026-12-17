@@ -495,7 +495,7 @@ void LineAt(float x, float y, float w, float h, const std::string& value, uint8_
 }
 
 // ---- the rows --------------------------------------------------------------------------------------------------
-enum Row { RowLight, RowDusk, RowArea, RowBrightness, RowRange, RowHeight, RowColour, RowCount };
+enum Row { RowLight, RowDusk, RowArea, RowFlight, RowBrightness, RowRange, RowHeight, RowColour, RowCount };
 struct Preset {
     text::Id name;
     uint8_t r, g, b;
@@ -548,7 +548,12 @@ float RoundTo(float v, float step) { return floorf(v / step + 0.5f) * step; }
 
 bool Same(const Settings& a, const Settings& b) {
     return a.enabled == b.enabled && a.red == b.red && a.green == b.green && a.blue == b.blue && a.intensity == b.intensity &&
-           a.radius == b.radius && a.height == b.height && a.area == b.area && a.dusk == b.dusk;
+           a.radius == b.radius && a.height == b.height && a.area == b.area && a.dusk == b.dusk && a.areaInFlight == b.areaInFlight;
+}
+
+bool IsSwitch(int which) { return which == RowLight || which == RowDusk || which == RowArea || which == RowFlight; }
+bool& SwitchOf(Settings& s, int which) {
+    return which == RowLight ? s.enabled : which == RowDusk ? s.dusk : which == RowArea ? s.area : s.areaInFlight;
 }
 
 // One controller step on a row.
@@ -557,6 +562,7 @@ void Step(Settings& s, int which, int direction) {
     case RowLight: s.enabled = !s.enabled; break;
     case RowArea: s.area = !s.area; break;
     case RowDusk: s.dusk = !s.dusk; break;
+    case RowFlight: s.areaInFlight = !s.areaInFlight; break;
     case RowBrightness: s.intensity = Clamp(RoundTo(s.intensity, 0.1f) + 0.1f * direction, kMinBrightness, kMaxBrightness); break;
     case RowRange: s.radius = Clamp(RoundTo(s.radius, 1.0f) + (s.radius >= 20 ? 5.0f : 1.0f) * direction, kMinRange, kMaxRange); break;
     case RowHeight: s.height = Clamp(RoundTo(s.height, 0.5f) + (s.height >= 5 ? 1.0f : 0.5f) * direction, kMinHeight, kMaxHeight); break;
@@ -586,7 +592,7 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
     Rect(x, y, kWidth, height, kBackground);
     Rect(x, y, kWidth, 3, kAccent);
     LineAt(x + kPad, y + 18, kWidth - 2 * kPad, 34, "RADIANCE", bundle, kAccent);
-    static constexpr text::Id kNames[RowCount] = {text::Light, text::Dusk, text::Area, text::Brightness, text::Range, text::Height, text::Colour};
+    static constexpr text::Id kNames[RowCount] = {text::Light, text::Dusk, text::Area, text::AreaInFlight, text::Brightness, text::Range, text::Height, text::Colour};
     const int preset = PresetOf(s);
     char number[32];
     if (!pointer.down) dragging = -1;
@@ -598,9 +604,9 @@ void DrawPanel(uint8_t* bundle, Settings& s, const Pointer& pointer, bool& close
         const bool lit = hover || dragging == i || (padShown && i == row);
         LineAt(x + kPad, top + 10, kValueX - kPad - 8, kRowHeight - 14, words[kNames[i]], bundle, lit ? kWhite : kMuted);
         const float valueX = x + kValueX;
-        if (i == RowLight || i == RowArea || i == RowDusk) {
+        if (IsSwitch(i)) {
             // a switch: its knob at the right when on
-            bool& on = i == RowLight ? s.enabled : i == RowArea ? s.area : s.dusk;
+            bool& on = SwitchOf(s, i);
             const float w = 64, h = 26, sy = top + 10;
             Rect(valueX, sy, w, h, on ? kAccent : kTrack);
             Rect(on ? valueX + w - h + 3 : valueX + 3, sy + 3, h - 6, h - 6, kWhite);
@@ -754,6 +760,7 @@ void Frame() {
         dirty |= controls.Field(11,current.radius,5,3000,10);
         dirty |= controls.Field(12,current.height,-50,100,10);
         dirty |= controls.Field(13,current.flicker,0,200,10);
+        dirty |= controls.Field(14,current.areaInFlight);
         if(dirty) SaveSettings(current);
         controls.Key(0,fileToggle,keys.toggle);
         controls.Key(1,fileOpen,keys.open);
@@ -866,7 +873,7 @@ void Frame() {
                 if (down) row = (row + 1) % RowCount;
                 if (left) Step(s, row, -1);
                 if (right) Step(s, row, +1);
-                if (accept && (row == RowLight || row == RowArea || row == RowDusk)) Step(s, row, +1);
+                if (accept && IsSwitch(row)) Step(s, row, +1);
             }
         }
         if (!SafeDraw(s, close)) {

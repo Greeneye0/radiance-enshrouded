@@ -13,7 +13,8 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-LOADER = os.path.join(ROOT, '..', 'GreeneyeLoader', 'bin', 'dbgcore.dll')
+# the released loader build (GREENEYE_LOADER), else GreeneyeLoader\bin's, which may be a later unreleased build
+LOADER = os.environ.get('GREENEYE_LOADER') or os.path.join(ROOT, '..', 'GreeneyeLoader', 'bin', 'dbgcore.dll')
 MOD = 'greeneye/radiance/'
 
 version = json.load(open(os.path.join(ROOT, 'mod.json')))['version']
@@ -37,7 +38,7 @@ if version not in readme.splitlines()[0]:
     sys.exit('dist/README.txt names another version than %s' % version)
 defaults = {'Enabled': 'true', 'Color': '255, 137, 88', 'Intensity': '1.0', 'Radius': '45', 'Language': 'auto',
             'ToggleLight': 'F8, NoPad', 'OpenMenu': 'Alt+F8, Pad:LB+Left',
-            'Area': 'true', 'DuskToDawn': 'false', 'Height': '1.3'}
+            'Area': 'true', 'AreaInFlight': 'false', 'DuskToDawn': 'false', 'Height': '1.3'}
 for key, value in defaults.items():
     found = re.search(r'^%s=(.*)$' % key, ini, re.M)
     if not found or found.group(1).strip() != value:

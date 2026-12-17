@@ -46,6 +46,8 @@ public sealed class EffectsOptions
     public bool AreaLight { get; set; } = true;
     [Comment("Zero gives a steady light. One matches the original torch effect.")]
     [Range(0, 20, 0.1)] public double Flicker { get; set; } = 1;
+    [Comment("Keep the area light on while gliding or flying. When off, it rests in the air and comes back on landing.")]
+    public bool AreaLightInFlight { get; set; } = false;
 }
 
 public sealed class MultiplayerOptions
@@ -144,7 +146,8 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
         new(s=>(int)Math.Round(s.Light.Brightness*0.1),(s,v)=>s.Light.Brightness=v/0.1,0,20000),
         new(s=>(int)Math.Round(s.Light.Radius*10),(s,v)=>s.Light.Radius=v/10.0,5,3000),
         new(s=>(int)Math.Round(s.Light.Height*10),(s,v)=>s.Light.Height=v/10.0,-50,100),
-        new(s=>(int)Math.Round(s.Effects.Flicker*10),(s,v)=>s.Effects.Flicker=v/10.0,0,200)
+        new(s=>(int)Math.Round(s.Effects.Flicker*10),(s,v)=>s.Effects.Flicker=v/10.0,0,200),
+        new(s=>s.Effects.AreaLightInFlight?1:0,(s,v)=>s.Effects.AreaLightInFlight=v!=0,0,1)
     };
     internal static readonly (string id,string label)[] Actions = {
 ("Toggle","Toggle light"),
@@ -228,7 +231,8 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
             if(separateColor && i>=6 && i<=8)continue;
             var f=Fields[i];
             int want=f.Read(prefs), offset=4*(i+1);
-            if(want!=last[i] || (initial && i==0 && want==0)){
+            if(want!=last[i] || (initial && i==0 && want==0) ||
+               (initial && Id=="continue" && i==1 && want==1)){ // a hidden address stays hidden
                 view.Write(128+offset,Math.Clamp(want,f.Min,f.Max)-f.Min+1);
                 last[i]=want;
             } else if(view.ReadInt32(128+offset)==0){
