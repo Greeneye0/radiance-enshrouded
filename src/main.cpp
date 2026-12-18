@@ -35,7 +35,7 @@
 
 namespace {
 
-constexpr char kVersion[] = "1.3.1";
+constexpr char kVersion[] = "1.3.2";
 
 // ---- the game's types (reflected: keen::RenderLight 28 bytes, keen::WorldTransform 56 bytes) ----
 #pragma pack(push, 4)

@@ -1,4 +1,4 @@
-Radiance - Player Light Source 1.3.1 for Enshrouded
+Radiance - Player Light Source 1.3.2 for Enshrouded
 ===================================================
 
 Too dark to see? Your character gives off light, so you don't have to hold a torch.
@@ -86,6 +86,9 @@ radiance.ini, and press F8 once.
 
 Changes
 -------
+1.3.2
+  - Kiln no longer warns about a clash when this mod and another Greeneye mod change the same game function: the Greeneye loader runs both. Needs Kiln 0.2.0-dev.33.15 or newer.
+
 1.3.1
   - Optional Kiln settings are grouped into sections, with pictures for Enabled, Area light and Color.
 

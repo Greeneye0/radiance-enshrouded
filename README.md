@@ -4,7 +4,7 @@ Light your surroundings with a hands-free light you can customize.
 
 ## One ZIP for standalone and Kiln
 
-Download **Radiance-1.3.1.zip** from [Releases](https://github.com/Greeneye0/radiance-enshrouded/releases/latest). Kiln is optional. Choose one method.
+Download **Radiance-1.3.2.zip** from [Releases](https://github.com/Greeneye0/radiance-enshrouded/releases/latest). Kiln is optional. Choose one method.
 
 **Standalone** — Close the game and copy `dbgcore.dll` and the `greeneye` folder beside `enshrouded.exe`. On Linux or Steam Deck, follow `LINUX.txt`.
 
