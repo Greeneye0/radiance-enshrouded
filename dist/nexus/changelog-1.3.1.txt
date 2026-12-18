@@ -1,0 +1,1 @@
+- Optional Kiln settings are grouped into sections, with pictures for Enabled, Area light and Color.

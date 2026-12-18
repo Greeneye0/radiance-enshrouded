@@ -18,16 +18,6 @@ public enum LightColor {
     [Swatch("#777777")] Custom
 }
 
-public sealed class LightOptions
-{
-    [Comment("100% matches a Wax Torch. Higher values make the light brighter.")]
-    [Range(10, 300, 10, Unit = "%", SoftMin = true, SoftMax = true)] public double Brightness { get; set; } = 100;
-    [Comment("How far the light reaches.")]
-    [Range(2, 300, 1, Unit = "m", SoftMin = true)] public double Radius { get; set; } = 45;
-    [Comment("Height above your feet. Negative values place the light below them.")]
-    [Range(-5, 10, 0.1, Unit = "m")] public double Height { get; set; } = 1.3;
-}
-
 public sealed class CustomColorOptions
 {
     [Comment("Adjusting this channel selects Custom. Your custom mix is kept when you pick another swatch.")]
@@ -38,16 +28,31 @@ public sealed class CustomColorOptions
     [Range(0, 255, 1)] public int Blue { get; set; } = 88;
 }
 
+public sealed class LightOptions
+{
+    [Comment("100% matches a Wax Torch. Higher values make the light brighter.")]
+    [Range(10, 300, 10, Unit = "%", SoftMin = true, SoftMax = true)] public double Brightness { get; set; } = 100;
+    [Comment("How far the light reaches.")]
+    [Range(2, 300, 1, Unit = "m", SoftMin = true)] public double Radius { get; set; } = 45;
+    [Comment("Height above your feet. Negative values place the light below them.")]
+    [Range(-5, 10, 0.1, Unit = "m")] public double Height { get; set; } = 1.3;
+}
+
+public sealed class AreaLightOptions
+{
+    [Comment("Also light the ground around your character.")]
+    [PreviewImage("previews/area-light.png")]
+    public bool Enabled { get; set; } = true;
+    [Comment("Keep the area light on while gliding or flying. When off, it rests in the air and comes back on landing.")]
+    public bool InFlight { get; set; } = false;
+}
+
 public sealed class EffectsOptions
 {
     [Comment("Let the light cast shadows. This can reduce frame rate.")]
     public bool Shadows { get; set; } = false;
-    [Comment("Also light the ground around your character.")]
-    public bool AreaLight { get; set; } = true;
     [Comment("Zero gives a steady light. One matches the original torch effect.")]
     [Range(0, 20, 0.1)] public double Flicker { get; set; } = 1;
-    [Comment("Keep the area light on while gliding or flying. When off, it rests in the air and comes back on landing.")]
-    public bool AreaLightInFlight { get; set; } = false;
 }
 
 public sealed class MultiplayerOptions
@@ -61,13 +66,16 @@ public sealed class MultiplayerOptions
 public sealed class Preferences
 {
 [Comment("Switch your light on or off. Dusk to dawn can change it again at the next transition. Disable both launcher entries to skip loading next time.")]
+    [PreviewImage("previews/light.png")]
     public bool Enabled { get; set; } = true;
     [Comment("Pick a light color or select Custom to recall your own mix.")]
+    [PreviewImage("previews/colors.png")]
     public LightColor Color { get; set; } = LightColor.Torch;
     [Comment("Switch on at dusk and off after dawn. Manual changes last until the next transition.")]
     public bool DuskToDawn { get; set; } = false;
-    public LightOptions Light { get; set; } = new();
     public CustomColorOptions CustomColor { get; set; } = new();
+    public LightOptions Light { get; set; } = new();
+    public AreaLightOptions AreaLight { get; set; } = new();
     public EffectsOptions Effects { get; set; } = new();
     public MultiplayerOptions Multiplayer { get; set; } = new();
 }
@@ -137,7 +145,7 @@ public sealed class Companion : Mod
 new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
         new(s=>s.Effects.Shadows?1:0,(s,v)=>s.Effects.Shadows=v!=0,0,1),
         new(s=>s.DuskToDawn?1:0,(s,v)=>s.DuskToDawn=v!=0,0,1),
-        new(s=>s.Effects.AreaLight?1:0,(s,v)=>s.Effects.AreaLight=v!=0,0,1),
+        new(s=>s.AreaLight.Enabled?1:0,(s,v)=>s.AreaLight.Enabled=v!=0,0,1),
         new(s=>s.Multiplayer.ShareMyLight?1:0,(s,v)=>s.Multiplayer.ShareMyLight=v!=0,0,1),
         new(s=>s.Multiplayer.ShowOtherLights?1:0,(s,v)=>s.Multiplayer.ShowOtherLights=v!=0,0,1),
         new(s=>s.CustomColor.Red,(s,v)=>s.CustomColor.Red=v,0,255),
@@ -147,7 +155,7 @@ new(s=>s.Enabled?1:0,(s,v)=>s.Enabled=v!=0,0,1),
         new(s=>(int)Math.Round(s.Light.Radius*10),(s,v)=>s.Light.Radius=v/10.0,5,3000),
         new(s=>(int)Math.Round(s.Light.Height*10),(s,v)=>s.Light.Height=v/10.0,-50,100),
         new(s=>(int)Math.Round(s.Effects.Flicker*10),(s,v)=>s.Effects.Flicker=v/10.0,0,200),
-        new(s=>s.Effects.AreaLightInFlight?1:0,(s,v)=>s.Effects.AreaLightInFlight=v!=0,0,1)
+        new(s=>s.AreaLight.InFlight?1:0,(s,v)=>s.AreaLight.InFlight=v!=0,0,1)
     };
     internal static readonly (string id,string label)[] Actions = {
 ("Toggle","Toggle light"),

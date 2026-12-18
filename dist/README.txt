@@ -1,4 +1,4 @@
-Radiance - Player Light Source 1.3.0 for Enshrouded
+Radiance - Player Light Source 1.3.1 for Enshrouded
 ===================================================
 
 Too dark to see? Your character gives off light, so you don't have to hold a torch.
@@ -86,6 +86,9 @@ radiance.ini, and press F8 once.
 
 Changes
 -------
+1.3.1
+  - Optional Kiln settings are grouped into sections, with pictures for Enabled, Area light and Color.
+
 1.3.0
   - The area light rests while you glide or fly and comes back on its own when you land. Your
     own light stays on. A fall of more than 3 seconds counts as flight; a jump does not. Flying
